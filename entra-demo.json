@@ -46,7 +46,12 @@
       "claims": [
         { "name": "org_code", "source": "user.extensionAttribute1" },
         { "name": "department", "source": "user.department" }
-      ] },
+      ],
+      "optionalClaims": { "idToken": [
+        { "name": "given_name" }, { "name": "family_name" }, { "name": "email" },
+        { "name": "amr" }, { "name": "xms_edov" }] } },
+    { "clientId": "mfa-demo", "name": "MFA claims (demo)", "tid": "11111111-1111-1111-1111-111111111111",
+      "optionalClaims": { "idToken": [{ "name": "amr" }] } },
     { "clientId": "esm", "name": "ESM (multitenant)",
       "optionalClaims": { "idToken": [
         { "name": "acct" }, { "name": "upn" }, { "name": "email" }, { "name": "xms_edov" }] } }
@@ -88,7 +93,9 @@
     { "username": "disabled", "tid": "33333333-3333-3333-3333-333333333333", "name": "Disabled User",
       "accountEnabled": false },
     { "username": "ceo", "tid": "44444444-4444-4444-4444-444444444444", "name": "Chris Ahn",
+      "givenName": "Chris", "surname": "Ahn",
       "oid": "44444444-0000-0000-0000-000000000001", "email": "ceo@org.demo.local",
+      "emailVerified": true, "amr": ["pwd", "mfa"],
       "jobTitle": "CEO", "department": "Executive", "companyName": "Org Demo", "employeeId": "E0001",
       "onPremisesExtensionAttributes": { "extensionAttribute1": "DEPT000" } },
     { "username": "hrlead", "tid": "44444444-4444-4444-4444-444444444444", "name": "Hana Yoon",

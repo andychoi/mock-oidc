@@ -2,6 +2,7 @@ package entra
 
 import (
 	"os"
+	"reflect"
 	"testing"
 )
 
@@ -54,6 +55,27 @@ func TestEntraDemoConfigParses(t *testing.T) {
 			if id[claim] != v {
 				t.Errorf("%s %s = %v, want %v", user, claim, id[claim], v)
 			}
+		}
+	}
+	// iam shows every claim it asks for on the CEO, and mfa-demo shows the
+	// passkey user's amr, which esm does not ask for.
+	mint := func(tid, username, clientID string) map[string]any {
+		tok, err := h.AdminMintToken("http://mock.test", MintInput{TID: tid, Username: username, ClientID: clientID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return jwtClaims(t, tok.IDToken)
+	}
+	ceo := mint("44444444-4444-4444-4444-444444444444", "ceo", "iam")
+	for claim, v := range map[string]any{"given_name": "Chris", "family_name": "Ahn", "email": "ceo@org.demo.local",
+		"xms_edov": true, "amr": []any{"pwd", "mfa"}, "org_code": "DEPT000"} {
+		if !reflect.DeepEqual(ceo[claim], v) {
+			t.Errorf("ceo %s = %v, want %v", claim, ceo[claim], v)
+		}
+	}
+	for clientID, want := range map[string]any{"mfa-demo": []any{"fido", "mfa"}, "esm": nil} {
+		if got := mint("11111111-1111-1111-1111-111111111111", "passkey", clientID)["amr"]; !reflect.DeepEqual(got, want) {
+			t.Errorf("passkey amr for %s = %v, want %v", clientID, got, want)
 		}
 	}
 	// A login_hint must keep naming one account on organizations.
