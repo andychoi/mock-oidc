@@ -145,7 +145,7 @@ func (h *Handler) discovery(req *oauth2.Request, sc scope) routing.Response {
 		{Name: "authorization_endpoint", V: ep + "/oauth2/v2.0/authorize"},
 		{Name: "end_session_endpoint", V: ep + "/oauth2/v2.0/logout"},
 		{Name: "claims_supported", V: []string{"sub", "iss", "aud", "exp", "iat", "nbf", "name", "nonce", "oid",
-			"preferred_username", "tid", "ver", "email", "groups", "amr", "xms_edov"}},
+			"preferred_username", "tid", "ver", "email", "groups", "amr", "xms_edov", "acct", "upn", "idp"}},
 		{Name: "tenant_region_scope", V: "NA"},
 		{Name: "cloud_instance_name", V: "microsoftonline.com"},
 	})

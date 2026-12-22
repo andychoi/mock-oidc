@@ -45,6 +45,7 @@ func (h *Handler) AdminSnapshot() any {
 			{Name: "admin", V: u.Admin},
 			{Name: "error", V: u.Error},
 			{Name: "mfa", V: u.MFA},
+			{Name: "homeTid", V: u.HomeTID},
 			{Name: "givenName", V: u.GivenName},
 			{Name: "surname", V: u.Surname},
 			{Name: "upn", V: u.UPN},
@@ -205,6 +206,17 @@ func AppObj(a App) jsonx.Obj {
 	for _, m := range a.Claims {
 		claims = append(claims, jsonx.Obj{{Name: "name", V: m.Name}, {Name: "source", V: m.Source}})
 	}
+	// Entra's manifest shape, with the parts normalizeOptionalClaims refuses
+	// always empty.
+	optional := jsonx.Arr{}
+	for _, oc := range a.OptionalClaims.IDToken {
+		optional = append(optional, jsonx.Obj{
+			{Name: "name", V: oc.Name},
+			{Name: "source", V: nil},
+			{Name: "essential", V: oc.Essential},
+			{Name: "additionalProperties", V: jsonx.Arr{}},
+		})
+	}
 	return jsonx.Obj{
 		{Name: "clientId", V: a.ClientID},
 		{Name: "name", V: a.Name},
@@ -214,6 +226,11 @@ func AppObj(a App) jsonx.Obj {
 		{Name: "redirectUris", V: redirects},
 		{Name: "roles", V: a.Roles},
 		{Name: "claims", V: claims},
+		{Name: "optionalClaims", V: jsonx.Obj{
+			{Name: "idToken", V: optional},
+			{Name: "accessToken", V: jsonx.Arr{}},
+			{Name: "saml2Token", V: jsonx.Arr{}},
+		}},
 		{Name: "secrets", V: secrets},
 		{Name: "createdOn", V: a.CreatedOn},
 	}
@@ -298,7 +315,7 @@ func (h *Handler) AdminMintToken(issuerOrigin string, in MintInput) (MintedToken
 	ti := TokenInput{Origin: issuerOrigin, BasePath: cfg.BasePath, GraphBase: cfg.GraphBase(),
 		OverageSelfHosted: cfg.OverageSelfHosted(), Tenant: cfg.Tenant(u.TID), User: u,
 		ClientID: clientID, Scopes: scopes, Now: h.now(), Expiry: cfg.TokenExpiry,
-		MappedClaims: cfg.MappedClaims(clientID, u)}
+		MappedClaims: cfg.MappedClaims(clientID, u), OptionalClaims: cfg.OptionalClaims(clientID, u)}
 	return MintedToken{
 		TokenType:   "Bearer",
 		ExpiresIn:   cfg.TokenExpiry,

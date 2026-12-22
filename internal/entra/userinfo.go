@@ -34,7 +34,7 @@ func (h *Handler) userInfo(req *oauth2.Request, cfg *Config) routing.Response {
 		{Name: "oid", V: u.OID},
 		{Name: "tid", V: t.TID},
 		{Name: "name", V: u.Name},
-		{Name: "preferred_username", V: u.PrincipalName(t)},
+		{Name: "preferred_username", V: u.SignInName(t)},
 	}
 	if u.GivenName != "" {
 		claims = append(claims, jsonx.Field{Name: "given_name", V: u.GivenName})

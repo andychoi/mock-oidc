@@ -34,13 +34,41 @@ func (u *User) Disabled() bool {
 	return !u.Enabled() || u.Error == ErrInvalidGrant
 }
 
-// PrincipalName is the user's UPN and preferred_username: the configured upn,
-// else email, else username@domain, else username.
+// Guest reports whether the account is a guest (B2B) user of its tenant.
+func (u *User) Guest() bool { return u.HomeTID != "" }
+
+// guestUPNMarker separates a guest's encoded home address from the resource
+// tenant's domain in the UPN Entra gives it.
+const guestUPNMarker = "#EXT#"
+
+// PrincipalName is the user's UPN in tenant t: the configured upn, else email,
+// else username@domain, else username. A guest without a configured upn gets
+// Entra's local_home#EXT#@resource-domain form of that address.
 func (u *User) PrincipalName(t *Tenant) string {
 	if u.UPN != "" {
 		return u.UPN
 	}
-	return preferredUsername(t, u)
+	if !u.Guest() {
+		return preferredUsername(t, u)
+	}
+	home := u.Email
+	if home == "" {
+		home = u.Username
+	}
+	upn := strings.ReplaceAll(home, "@", "_") + guestUPNMarker
+	if len(t.Domains) > 0 {
+		upn += "@" + t.Domains[0]
+	}
+	return upn
+}
+
+// SignInName is preferred_username: the UPN, except that a guest signs in with
+// the address of the home account.
+func (u *User) SignInName(t *Tenant) string {
+	if u.Guest() && u.Email != "" {
+		return u.Email
+	}
+	return u.PrincipalName(t)
 }
 
 // MemberGroups is the user's effective membership: the statically assigned

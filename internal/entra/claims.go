@@ -35,6 +35,10 @@ type TokenInput struct {
 	// MappedClaims are the app's claims-mapping additions for this user
 	// (Config.MappedClaims); they go into the ID token only.
 	MappedClaims map[string]string
+
+	// OptionalClaims are the app's optional claims for this user
+	// (Config.OptionalClaims); they go into the ID token only.
+	OptionalClaims []OptionalClaim
 }
 
 // tenantIDPlaceholder stands for the tenant in the issuer template of the
@@ -54,14 +58,22 @@ func PairwiseSub(clientID, oid string) string {
 }
 
 // IDTokenClaims builds the v2.0 ID token claims (design §4.1–4.2), including
-// the app's mapped claims.
+// the app's mapped and optional claims.
 func IDTokenClaims(in TokenInput) map[string]any {
 	c := baseClaims(in)
 	if in.Nonce != "" {
 		c["nonce"] = in.Nonce
 	}
+	if in.User.Guest() {
+		c["idp"] = Issuer(in.Origin, in.BasePath, in.User.HomeTID)
+	}
 	for name, v := range in.MappedClaims {
 		c[name] = v
+	}
+	for _, oc := range in.OptionalClaims {
+		if v := optionalClaimValues[oc.Name](in); v != nil {
+			c[oc.Name] = v
+		}
 	}
 	return c
 }
@@ -80,7 +92,7 @@ func baseClaims(in TokenInput) map[string]any {
 		"sub":                PairwiseSub(in.ClientID, in.User.OID),
 		"ver":                "2.0",
 		"name":               in.User.Name,
-		"preferred_username": in.User.PrincipalName(in.Tenant),
+		"preferred_username": in.User.SignInName(in.Tenant),
 		"uti":                token.RandomAuthorizationCode()[:22],
 	}
 	if in.User.Email != "" && slices.Contains(in.Scopes, "email") {

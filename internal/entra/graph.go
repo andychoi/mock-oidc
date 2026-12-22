@@ -47,12 +47,20 @@ func graphUser(c *Config, u *User) jsonx.Obj {
 		{Name: "department", V: nullable(u.Department)},
 		{Name: "companyName", V: nullable(u.CompanyName)},
 		{Name: "employeeId", V: nullable(u.EmployeeID)},
+		{Name: "userType", V: userType(u)},
 		{Name: "onPremisesExtensionAttributes", V: jsonx.Obj{
 			{Name: "extensionAttribute1", V: nullable(u.ExtensionAttributes.ExtensionAttribute1)},
 			{Name: "extensionAttribute2", V: nullable(u.ExtensionAttributes.ExtensionAttribute2)},
 			{Name: "extensionAttribute3", V: nullable(u.ExtensionAttributes.ExtensionAttribute3)},
 		}},
 	}
+}
+
+func userType(u *User) string {
+	if u.Guest() {
+		return "Guest"
+	}
+	return "Member"
 }
 
 // graphGroup renders the microsoft.graph.group subset. A dynamic group

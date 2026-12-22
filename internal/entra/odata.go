@@ -29,7 +29,7 @@ var unsupportedOptions = []string{"$orderby", "$search", "$count", "$apply", "$f
 // selectOnly lists, per entity type, the properties Graph v1.0 returns only
 // when $select names them. They are still filterable.
 var selectOnly = map[string]map[string]bool{
-	typeUser: {"department": true, "companyName": true, "employeeId": true, "onPremisesExtensionAttributes": true},
+	typeUser: {"department": true, "companyName": true, "employeeId": true, "userType": true, "onPremisesExtensionAttributes": true},
 }
 
 // navigationProps are expanded navigation properties: once present on an

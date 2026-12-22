@@ -86,7 +86,7 @@ var registry = []tool{
 		ownerEntra, destroys, entraDeleteUser),
 	defineTool("entra_create_app", "Register an Entra app. An empty clientId gets a generated GUID; returns the stored registration (client ID, object ID, sign-in audience).",
 		ownerEntra, writes, entraCreateApp),
-	defineTool("entra_update_app", "Replace the registration fields of the Entra app clientId (name, tid, signInAudience, redirectUris, roles, claims). Client secrets are kept.",
+	defineTool("entra_update_app", "Replace the registration fields of the Entra app clientId (name, tid, signInAudience, redirectUris, roles, claims, optionalClaims). An omitted field is cleared. Client secrets are kept.",
 		ownerEntra, writes, entraUpdateApp),
 	defineTool("entra_delete_app", "Delete an Entra app registration with its consents.",
 		ownerEntra, destroys, entraDeleteApp),

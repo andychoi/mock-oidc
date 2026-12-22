@@ -65,6 +65,10 @@ type App struct {
 	Roles    []string       `json:"roles"`
 	Claims   []ClaimMapping `json:"claims"`
 
+	// OptionalClaims are the Token configuration page's optional claims
+	// (optionalclaims.go).
+	OptionalClaims OptionalClaims `json:"optionalClaims"`
+
 	// Registration metadata, rendered by the Entra admin center page. Every
 	// field is optional; object ID, sign-in audience and display name are
 	// derived when empty.
@@ -165,6 +169,10 @@ type User struct {
 	Admin         bool     `json:"admin"`
 	Error         string   `json:"error"`
 	MFA           string   `json:"mfa"`
+
+	// HomeTID is the tenant a guest (B2B) account signs in from. Setting it is
+	// what makes the user a guest of TID. It need not be a configured tenant.
+	HomeTID string `json:"homeTid"`
 
 	// Account profile. These feed the Graph account surface and the matching
 	// optional token claims; every one of them is optional.
@@ -289,6 +297,9 @@ func (c *Config) normalize() error {
 		if err := normalizeClaims(a); err != nil {
 			return err
 		}
+		if err := normalizeOptionalClaims(a); err != nil {
+			return err
+		}
 	}
 	for i := range c.Consents {
 		cs := &c.Consents[i]
@@ -322,6 +333,13 @@ func (c *Config) normalize() error {
 		case "", MFAPasskey:
 		default:
 			return fmt.Errorf("user %s: mfa must be empty or %s, got %q", u.Username, MFAPasskey, u.MFA)
+		}
+		u.HomeTID = strings.ToLower(strings.TrimSpace(u.HomeTID))
+		if u.HomeTID != "" && !guidRE.MatchString(u.HomeTID) {
+			return fmt.Errorf("user %s: homeTid must be a GUID", u.Username)
+		}
+		if u.HomeTID == u.TID {
+			return fmt.Errorf("user %s: homeTid must differ from the user's own tid", u.Username)
 		}
 		u.OID = strings.ToLower(u.OID)
 		if u.OID != "" && !guidRE.MatchString(u.OID) {
@@ -425,7 +443,8 @@ func normalizeGroups(t *Tenant) error {
 }
 
 // reservedClaims are the claims Entra mode emits itself; a claims mapping may
-// not overwrite them.
+// not overwrite them. acct and upn are not in it: they are emitted only for an
+// app that lists them in optionalClaims, and any other app may map them.
 var reservedClaims = map[string]bool{
 	"iss": true, "aud": true, "iat": true, "nbf": true, "exp": true, "tid": true, "oid": true,
 	"sub": true, "ver": true, "name": true, "preferred_username": true, "uti": true, "nonce": true,
@@ -597,6 +616,9 @@ func (a *App) RedirectAllowed(uri string) bool {
 // normalizeProfile validates and lowercases the optional account fields.
 func normalizeProfile(u *User) error {
 	u.UPN = strings.ToLower(strings.TrimSpace(u.UPN))
+	if u.Guest() {
+		u.UPN = strings.Replace(u.UPN, strings.ToLower(guestUPNMarker), guestUPNMarker, 1)
+	}
 	u.Manager = strings.TrimSpace(u.Manager)
 	for i, w := range u.WIDs {
 		w = strings.ToLower(strings.TrimSpace(w))

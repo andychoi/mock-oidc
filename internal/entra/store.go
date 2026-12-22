@@ -221,7 +221,7 @@ func (s *Store) CreateApp(a App, now time.Time) (App, error) {
 }
 
 // UpdateApp replaces the registration fields of app clientID (name, tid,
-// sign-in audience, redirect URIs, roles, claims). clientId is immutable — it
+// sign-in audience, redirect URIs, roles, claims, optional claims). clientId is immutable — it
 // keys consents and issued tokens; object ID and CreatedOn keep their stored
 // values when the body omits them; secrets are managed by AddAppSecret and
 // DeleteAppSecret and are preserved regardless of the body.
@@ -378,6 +378,7 @@ func cloneConfig(c *Config) *Config {
 		out.Apps[i] = a
 		out.Apps[i].Roles = append([]string(nil), a.Roles...)
 		out.Apps[i].Claims = append([]ClaimMapping(nil), a.Claims...)
+		out.Apps[i].OptionalClaims.IDToken = append([]OptionalClaim(nil), a.OptionalClaims.IDToken...)
 		out.Apps[i].RedirectURIs = append([]RedirectURI(nil), a.RedirectURIs...)
 		out.Apps[i].Secrets = append([]AppSecret(nil), a.Secrets...)
 	}
