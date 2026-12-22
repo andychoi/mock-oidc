@@ -48,7 +48,8 @@
         { "name": "department", "source": "user.department" }
       ] },
     { "clientId": "esm", "name": "ESM (multitenant)",
-      "optionalClaims": { "idToken": [{ "name": "acct" }, { "name": "upn" }] } }
+      "optionalClaims": { "idToken": [
+        { "name": "acct" }, { "name": "upn" }, { "name": "email" }, { "name": "xms_edov" }] } }
   ],
   "users": [
     { "username": "jane", "tid": "11111111-1111-1111-1111-111111111111", "name": "Jane Kim",

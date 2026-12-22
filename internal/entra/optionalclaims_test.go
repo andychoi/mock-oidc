@@ -16,11 +16,13 @@ const optionalClaimsJSON = `{
     {"tid": "` + tidB + `", "domains": ["partner.example"]}
   ],
   "apps": [
-    {"clientId": "both", "optionalClaims": {"idToken": [{"name": "acct"}, {"name": "upn"}]}},
+    {"clientId": "both", "optionalClaims": {"idToken": [{"name": "acct"},
+      {"name": "upn", "additionalProperties": ["include_externally_authenticated_upn"]}]}},
     {"clientId": "acct-only", "optionalClaims": {"idToken": [
       {"name": "acct", "source": null, "essential": true, "additionalProperties": []}],
       "accessToken": [], "saml2Token": []}},
-    {"clientId": "pinned", "tid": "` + tidA + `", "optionalClaims": {"idToken": [{"name": "acct"}, {"name": "upn"}]}},
+    {"clientId": "pinned", "tid": "` + tidA + `", "optionalClaims": {"idToken": [{"name": "acct"},
+      {"name": "upn", "additionalProperties": ["include_externally_authenticated_upn"]}]}},
     {"clientId": "plain"},
     {"clientId": "mapped", "claims": [
       {"name": "acct", "source": "user.department"}, {"name": "upn", "source": "user.employeeId"}]}
@@ -91,8 +93,7 @@ func TestOptionalClaimsInIDToken(t *testing.T) {
 	}
 }
 
-// Without optional claims, the ID token has the same claims as before the
-// feature existed.
+// Without optional claims, the ID token has the default claims only.
 func TestUnregisteredAppIDTokenClaimSet(t *testing.T) {
 	h := New(mustConfig(t, optionalClaimsJSON))
 	id, _ := codeFlowTokens(t, h, tidA, "jane", "stranger", "openid profile email")
@@ -171,12 +172,12 @@ func TestOptionalClaimsValidation(t *testing.T) {
 	cases := map[string]struct{ app, wantErr string }{
 		"unsupported name":         {idToken(`{"name": "ctry"}`), `unsupported optional claim "ctry"`},
 		"names are case-sensitive": {idToken(`{"name": "ACCT"}`), `unsupported optional claim "ACCT"`},
-		"email":                    {idToken(`{"name": "email"}`), `"email" needs no opt-in`},
-		"xms_edov":                 {idToken(`{"name": "xms_edov"}`), `"xms_edov" needs no opt-in`},
+		"groups":                   {idToken(`{"name": "groups"}`), `"groups" needs no opt-in`},
+		"idp":                      {idToken(`{"name": "idp"}`), `"idp" needs no opt-in`},
 		"no name":                  {idToken(`{"essential": true}`), "idToken[0]: name is required"},
 		"duplicate":                {idToken(`{"name": "acct"}, {"name": "acct"}`), `duplicate optional claim "acct"`},
 		"source":                   {idToken(`{"name": "upn", "source": "user"}`), "source must be null"},
-		"additional properties": {idToken(`{"name": "upn", "additionalProperties": ["include_externally_authenticated_upn"]}`),
+		"additional properties": {idToken(`{"name": "acct", "additionalProperties": ["include_externally_authenticated_upn"]}`),
 			"additionalProperties are not supported"},
 		"access token": {`{"clientId": "a", "optionalClaims": {"accessToken": [{"name": "acct"}]}}`,
 			"optionalClaims.accessToken is not supported"},

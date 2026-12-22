@@ -33,6 +33,7 @@ const entraConfig = `{
       {"clientId": "iam", "tid": "11111111-1111-1111-1111-111111111111"},
       {"clientId": "iam", "tid": "22222222-2222-2222-2222-22222222abcd"}
     ],
+    "apps": [{"clientId": "iam", "optionalClaims": {"idToken": [{"name": "xms_edov"}, {"name": "amr"}]}}],
     "users": [
       {"username": "jane", "tid": "11111111-1111-1111-1111-111111111111", "name": "Jane Kim",
        "email": "jane@corp.example", "emailVerified": true, "groups": ["AMS Engineers", "PMO"],
@@ -306,6 +307,25 @@ func TestEntraTenantSignInAndTokens(t *testing.T) {
 	}
 	if c["sub"] != entra.PairwiseSub("iam", c["oid"].(string)) {
 		t.Errorf("sub %v is not pairwise for oid %v", c["sub"], c["oid"])
+	}
+}
+
+// The same user and scopes through an app that asks for nothing.
+func TestEntraUnregisteredAppGetsNoOptionalClaims(t *testing.T) {
+	_, base := startServer(t, entraConfig)
+	loc := entraSignIn(t, entraAuthorizeURL(base, tidCorp, "other", ""), tidCorp, "jane")
+	status, tok, body := entraRedeem(t, base, tidCorp, "other", loc.Query().Get("code"), "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("token status %d: %s", status, body)
+	}
+	c := verifyEntraJWT(t, base, tok["id_token"].(string))
+	if c["email"] != "jane@corp.example" || c["name"] != "Jane Kim" {
+		t.Errorf("default claims = %v", c)
+	}
+	for _, absent := range []string{"xms_edov", "amr"} {
+		if v, has := c[absent]; has {
+			t.Errorf("%s = %v without the optional claim", absent, v)
+		}
 	}
 }
 

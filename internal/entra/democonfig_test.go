@@ -34,6 +34,16 @@ func TestEntraDemoConfigParses(t *testing.T) {
 		t.Fatalf("esm app = %+v", esm)
 	}
 	h := New(c)
+	id, _ := codeFlowTokens(t, h, "11111111-1111-1111-1111-111111111111", "guest", "esm", "openid profile email")
+	if id["upn"] != "riley@partner-p.demo.local" {
+		t.Errorf("guest upn = %v, want the home address: esm does not ask for the external form", id["upn"])
+	}
+	withExternalUPN := *esm
+	withExternalUPN.OptionalClaims.IDToken = []OptionalClaim{{Name: "acct"}, {Name: "email"}, {Name: "xms_edov"},
+		{Name: "upn", AdditionalProperties: []string{"include_externally_authenticated_upn"}}}
+	if err := h.AdminUpdateApp("esm", withExternalUPN); err != nil {
+		t.Fatal(err)
+	}
 	for user, want := range map[string]map[string]any{
 		"jane": {"acct": 0.0, "upn": "jane@corp.demo.local", "idp": nil},
 		"guest": {"acct": 1.0, "upn": "riley_partner-p.demo.local#EXT#@corp.demo.local",

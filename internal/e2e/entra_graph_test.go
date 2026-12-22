@@ -422,7 +422,7 @@ func TestGraphDisabledByConfig(t *testing.T) {
 func TestGraphEndToEndLoginHint(t *testing.T) {
 	_, base := startServer(t, entraGraphConfig)
 	target := base + "/entra/" + tidCorp + "/oauth2/v2.0/authorize?response_type=code&client_id=iam" +
-		"&redirect_uri=" + url.QueryEscape(entraRedirect) + "&state=st1&scope=openid" +
+		"&redirect_uri=" + url.QueryEscape(entraRedirect) + "&state=st1&scope=openid%20profile" +
 		"&login_hint=" + url.QueryEscape("jane@corp.example")
 	status, hdr, body := do(t, http.MethodGet, target, "", nil)
 	if status != http.StatusFound {

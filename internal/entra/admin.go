@@ -206,7 +206,7 @@ func AppObj(a App) jsonx.Obj {
 	for _, m := range a.Claims {
 		claims = append(claims, jsonx.Obj{{Name: "name", V: m.Name}, {Name: "source", V: m.Source}})
 	}
-	// Entra's manifest shape, with the parts normalizeOptionalClaims refuses
+	// Entra's manifest shape. The parts normalizeOptionalClaims refuses are
 	// always empty.
 	optional := jsonx.Arr{}
 	for _, oc := range a.OptionalClaims.IDToken {
@@ -214,7 +214,7 @@ func AppObj(a App) jsonx.Obj {
 			{Name: "name", V: oc.Name},
 			{Name: "source", V: nil},
 			{Name: "essential", V: oc.Essential},
-			{Name: "additionalProperties", V: jsonx.Arr{}},
+			{Name: "additionalProperties", V: oc.AdditionalProperties},
 		})
 	}
 	return jsonx.Obj{

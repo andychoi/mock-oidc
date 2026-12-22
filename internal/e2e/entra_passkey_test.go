@@ -12,6 +12,7 @@ const entraPasskeyConfig = `{
   "interactiveLogin": true,
   "entra": {
     "tenants": [{"tid": "11111111-1111-1111-1111-111111111111", "name": "Corp", "domains": ["corp.example"]}],
+    "apps": [{"clientId": "iam", "optionalClaims": {"idToken": [{"name": "amr"}]}}],
     "users": [
       {"username": "passkey", "tid": "11111111-1111-1111-1111-111111111111", "name": "Passkey MFA",
        "mfa": "passkey", "amr": ["fido", "mfa"]}

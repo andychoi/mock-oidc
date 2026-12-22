@@ -56,7 +56,9 @@ func TestEmailNeedsScopeAndEdovAmrWhenConfigured(t *testing.T) {
 	if _, ok := without["email"]; ok {
 		t.Error("email must require the email scope")
 	}
-	with := IDTokenClaims(claimsInput(corpTenant(), u, "openid", "email"))
+	in := claimsInput(corpTenant(), u, "openid", "email", "profile")
+	in.OptionalClaims = []OptionalClaim{{Name: "xms_edov"}, {Name: "amr"}}
+	with := IDTokenClaims(in)
 	if with["email"] != "jane@corp.example" || with["xms_edov"] != false || !reflect.DeepEqual(with["amr"], []string{"pwd", "mfa"}) {
 		t.Errorf("claims = %v", with)
 	}
@@ -205,8 +207,13 @@ func TestAccessTokenCarriesAzpAndAppid(t *testing.T) {
 }
 
 func TestGivenFamilyNameRolesWidsOnlyWhenConfigured(t *testing.T) {
+	idClaims := func(u *User) map[string]any {
+		in := claimsInput(corpTenant(), u, "openid", "profile")
+		in.OptionalClaims = []OptionalClaim{{Name: "given_name"}, {Name: "family_name"}}
+		return IDTokenClaims(in)
+	}
 	bare := &User{Username: "jane", TID: tidA, OID: "o"}
-	c := IDTokenClaims(claimsInput(corpTenant(), bare, "openid"))
+	c := idClaims(bare)
 	for _, absent := range []string{"given_name", "family_name", "roles", "wids"} {
 		if _, has := c[absent]; has {
 			t.Errorf("%s must be absent when unconfigured", absent)
@@ -214,7 +221,7 @@ func TestGivenFamilyNameRolesWidsOnlyWhenConfigured(t *testing.T) {
 	}
 	full := &User{Username: "jane", TID: tidA, OID: "o", GivenName: "Jane", Surname: "Kim",
 		Roles: []string{"Portal.Admin"}, WIDs: []string{"62e90394-69f5-4237-9190-012177145e10"}}
-	c = IDTokenClaims(claimsInput(corpTenant(), full, "openid"))
+	c = idClaims(full)
 	if c["given_name"] != "Jane" || c["family_name"] != "Kim" {
 		t.Errorf("name claims = %v / %v", c["given_name"], c["family_name"])
 	}

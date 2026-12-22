@@ -3,6 +3,7 @@ package entra
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -26,21 +27,79 @@ type OptionalClaim struct {
 	AdditionalProperties []string `json:"additionalProperties"`
 }
 
-// optionalClaimValues are the supported optional claims. A nil value leaves
-// the claim out of the token.
-var optionalClaimValues = map[string]func(in TokenInput) any{
-	"acct": func(in TokenInput) any {
+// The additional properties of upn. For a guest, both select the UPN in the
+// inviting tenant instead of the home address. The second writes the hash
+// marks as underscores.
+const (
+	upnExternal       = "include_externally_authenticated_upn"
+	upnExternalNoHash = "include_externally_authenticated_upn_without_hash"
+)
+
+// optionalClaimValues are the supported optional claims, with the conditions
+// Microsoft documents for each. props are the entry's additional properties. A
+// nil value leaves the claim out of the token.
+var optionalClaimValues = map[string]func(in TokenInput, props []string) any{
+	"acct": func(in TokenInput, _ []string) any {
 		if in.User.Guest() {
 			return 1
 		}
 		return 0
 	},
-	"upn": func(in TokenInput) any {
-		if !slices.Contains(in.Scopes, "profile") {
+	"amr": func(in TokenInput, _ []string) any {
+		if len(in.User.AMR) == 0 {
 			return nil
 		}
-		return in.User.PrincipalName(in.Tenant)
+		return in.User.AMR
 	},
+	"email":       func(in TokenInput, _ []string) any { return textClaim(idTokenEmail(in)) },
+	"family_name": func(in TokenInput, _ []string) any { return profileClaim(in, in.User.Surname) },
+	"given_name":  func(in TokenInput, _ []string) any { return profileClaim(in, in.User.GivenName) },
+	"upn":         func(in TokenInput, props []string) any { return profileClaim(in, upnClaim(in, props)) },
+	"xms_edov": func(in TokenInput, _ []string) any {
+		if in.User.EmailVerified == nil || idTokenEmail(in) == "" {
+			return nil
+		}
+		return *in.User.EmailVerified
+	},
+}
+
+func textClaim(v string) any {
+	if v == "" {
+		return nil
+	}
+	return v
+}
+
+func profileClaim(in TokenInput, v string) any {
+	if !in.granted("profile") {
+		return nil
+	}
+	return textClaim(v)
+}
+
+// upnClaim is the upn value. The additional properties change it for guests
+// only.
+func upnClaim(in TokenInput, props []string) string {
+	if in.User.Guest() {
+		switch upn := in.User.PrincipalName(in.Tenant); {
+		case slices.Contains(props, upnExternal):
+			return upn
+		case slices.Contains(props, upnExternalNoHash):
+			return strings.ReplaceAll(upn, "#", "_")
+		}
+	}
+	return in.User.SignInName(in.Tenant)
+}
+
+// idTokenEmail is the email claim, or "" when the ID token has none: the user
+// has no address, or is a member and neither the email scope nor the app's
+// optional claims ask for it.
+func idTokenEmail(in TokenInput) string {
+	listed := slices.ContainsFunc(in.OptionalClaims, func(oc OptionalClaim) bool { return oc.Name == "email" })
+	if listed || in.granted("email") || in.User.Guest() {
+		return in.User.Email
+	}
+	return ""
 }
 
 // OptionalClaims returns the optional ID token claims of clientID for u. An
@@ -83,17 +142,26 @@ func (oc *OptionalClaim) validate() error {
 	if oc.Name == "" {
 		return errors.New("name is required")
 	}
-	if reservedClaims[oc.Name] {
-		return fmt.Errorf("optional claim %q needs no opt-in: Entra mode emits it without optionalClaims", oc.Name)
-	}
 	if optionalClaimValues[oc.Name] == nil {
-		return fmt.Errorf("unsupported optional claim %q; acct and upn are supported", oc.Name)
+		if reservedClaims[oc.Name] {
+			return fmt.Errorf("optional claim %q needs no opt-in: Entra mode emits it without optionalClaims", oc.Name)
+		}
+		return fmt.Errorf("unsupported optional claim %q; the supported ones are %s",
+			oc.Name, strings.Join(slices.Sorted(maps.Keys(optionalClaimValues)), ", "))
 	}
 	if oc.Source != nil {
 		return fmt.Errorf("optional claim %q: source must be null; directory extensions are not supported", oc.Name)
 	}
-	if len(oc.AdditionalProperties) > 0 {
+	if oc.Name != "upn" && len(oc.AdditionalProperties) > 0 {
 		return fmt.Errorf("optional claim %q: additionalProperties are not supported", oc.Name)
+	}
+	for _, p := range oc.AdditionalProperties {
+		if p != upnExternal && p != upnExternalNoHash {
+			return fmt.Errorf("optional claim %q: unsupported additional property %q", oc.Name, p)
+		}
+	}
+	if slices.Contains(oc.AdditionalProperties, upnExternal) && slices.Contains(oc.AdditionalProperties, upnExternalNoHash) {
+		return fmt.Errorf("optional claim %q: use one of %s and %s, not both", oc.Name, upnExternal, upnExternalNoHash)
 	}
 	return nil
 }

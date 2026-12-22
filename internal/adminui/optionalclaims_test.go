@@ -28,7 +28,8 @@ func TestAPIEntraAppOptionalClaims(t *testing.T) {
 	const appPath = "/admin/api/entra/apps/esm"
 
 	resp := call(http.MethodPost, "/admin/api/entra/apps",
-		`{"clientId":"esm","optionalClaims":{"idToken":[{"name":"acct"},{"name":"upn","essential":true}]}}`)
+		`{"clientId":"esm","optionalClaims":{"idToken":[{"name":"acct"},{"name":"upn","essential":true,
+			"additionalProperties":["include_externally_authenticated_upn"]}]}}`)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("create: %d %s", resp.StatusCode, body(t, resp))
 	}
@@ -37,10 +38,14 @@ func TestAPIEntraAppOptionalClaims(t *testing.T) {
 		t.Errorf("created optionalClaims = %v", got)
 	}
 	// The snapshot keeps the manifest shape, so its entry can be sent back.
-	wantEntry := map[string]any{"name": "upn", "source": nil, "essential": true, "additionalProperties": []any{}}
+	wantEntries := []any{
+		map[string]any{"name": "acct", "source": nil, "essential": false, "additionalProperties": []any{}},
+		map[string]any{"name": "upn", "source": nil, "essential": true,
+			"additionalProperties": []any{"include_externally_authenticated_upn"}},
+	}
 	oc := stored()["optionalClaims"].(map[string]any)
-	if got := oc["idToken"].([]any)[1]; !reflect.DeepEqual(got, wantEntry) {
-		t.Errorf("snapshot entry = %v, want %v", got, wantEntry)
+	if got := oc["idToken"]; !reflect.DeepEqual(got, wantEntries) {
+		t.Errorf("snapshot entries = %v, want %v", got, wantEntries)
 	}
 	if len(oc["accessToken"].([]any)) != 0 || len(oc["saml2Token"].([]any)) != 0 {
 		t.Errorf("snapshot optionalClaims = %v", oc)
@@ -53,11 +58,11 @@ func TestAPIEntraAppOptionalClaims(t *testing.T) {
 	if resp = call(http.MethodPut, appPath, string(roundTrip)); resp.StatusCode != http.StatusOK {
 		t.Fatalf("round trip: %d %s", resp.StatusCode, body(t, resp))
 	}
-	if got := optionalClaimNames(t, stored()); !reflect.DeepEqual(got, []string{"acct", "upn"}) {
+	if got := stored()["optionalClaims"].(map[string]any)["idToken"]; !reflect.DeepEqual(got, wantEntries) {
 		t.Errorf("after the round trip = %v", got)
 	}
 
-	resp = call(http.MethodPut, appPath, `{"optionalClaims":{"idToken":[{"name":"email"}]}}`)
+	resp = call(http.MethodPut, appPath, `{"optionalClaims":{"idToken":[{"name":"groups"}]}}`)
 	if b := body(t, resp); resp.StatusCode != http.StatusBadRequest || !strings.Contains(b, "needs no opt-in") {
 		t.Errorf("refused update: %d %s", resp.StatusCode, b)
 	}

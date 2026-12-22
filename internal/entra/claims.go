@@ -45,6 +45,10 @@ type TokenInput struct {
 // multi-tenant discovery and keys documents.
 const tenantIDPlaceholder = "{tenantid}"
 
+// granted reports whether the sign-in asked for scope. Every requested scope
+// is granted.
+func (in TokenInput) granted(scope string) bool { return slices.Contains(in.Scopes, scope) }
+
 // Issuer is the v2.0 issuer of a tenant: {origin}/{basePath}/{tid}/v2.0.
 func Issuer(origin, basePath, tid string) string {
 	return origin + "/" + basePath + "/" + tid + "/v2.0"
@@ -58,11 +62,20 @@ func PairwiseSub(clientID, oid string) string {
 }
 
 // IDTokenClaims builds the v2.0 ID token claims (design §4.1–4.2), including
-// the app's mapped and optional claims.
+// the app's mapped and optional claims. A claim is present under the
+// conditions Microsoft documents, so a missing scope or optional claim shows.
 func IDTokenClaims(in TokenInput) map[string]any {
 	c := baseClaims(in)
 	if in.Nonce != "" {
 		c["nonce"] = in.Nonce
+	}
+	if in.granted("profile") {
+		c["oid"] = in.User.OID
+		c["name"] = in.User.Name
+		c["preferred_username"] = in.User.SignInName(in.Tenant)
+	}
+	if email := idTokenEmail(in); email != "" {
+		c["email"] = email
 	}
 	if in.User.Guest() {
 		c["idp"] = Issuer(in.Origin, in.BasePath, in.User.HomeTID)
@@ -71,7 +84,7 @@ func IDTokenClaims(in TokenInput) map[string]any {
 		c[name] = v
 	}
 	for _, oc := range in.OptionalClaims {
-		if v := optionalClaimValues[oc.Name](in); v != nil {
+		if v := optionalClaimValues[oc.Name](in, oc.AdditionalProperties); v != nil {
 			c[oc.Name] = v
 		}
 	}
@@ -82,20 +95,41 @@ func IDTokenClaims(in TokenInput) map[string]any {
 func baseClaims(in TokenInput) map[string]any {
 	now := in.Now.Unix()
 	c := map[string]any{
-		"iss":                Issuer(in.Origin, in.BasePath, in.Tenant.TID),
-		"aud":                in.ClientID,
-		"iat":                now,
-		"nbf":                now,
-		"exp":                in.Now.Add(time.Duration(in.Expiry) * time.Second).Unix(),
-		"tid":                in.Tenant.TID,
-		"oid":                in.User.OID,
-		"sub":                PairwiseSub(in.ClientID, in.User.OID),
-		"ver":                "2.0",
-		"name":               in.User.Name,
-		"preferred_username": in.User.SignInName(in.Tenant),
-		"uti":                token.RandomAuthorizationCode()[:22],
+		"iss": Issuer(in.Origin, in.BasePath, in.Tenant.TID),
+		"aud": in.ClientID,
+		"iat": now,
+		"nbf": now,
+		"exp": in.Now.Add(time.Duration(in.Expiry) * time.Second).Unix(),
+		"tid": in.Tenant.TID,
+		"sub": PairwiseSub(in.ClientID, in.User.OID),
+		"ver": "2.0",
+		"uti": token.RandomAuthorizationCode()[:22],
 	}
-	if in.User.Email != "" && slices.Contains(in.Scopes, "email") {
+	if len(in.User.Roles) > 0 {
+		c["roles"] = in.User.Roles
+	}
+	if len(in.User.WIDs) > 0 {
+		c["wids"] = in.User.WIDs
+	}
+	addGroups(c, in)
+	return c
+}
+
+// AccessTokenClaims builds a Graph-audience access token (RPs must not
+// validate it; design §4.3). The scope and optional-claim conditions of the ID
+// token do not apply: Graph and userinfo find the user by oid.
+func AccessTokenClaims(in TokenInput) map[string]any {
+	c := baseClaims(in)
+	c["aud"] = graphAppID
+	c["scp"] = ScopeValue(in.Scopes)
+	// Entra names the client on the access token twice: azp for the
+	// authorized party, appid for the application.
+	c["azp"] = in.ClientID
+	c["appid"] = in.ClientID
+	c["oid"] = in.User.OID
+	c["name"] = in.User.Name
+	c["preferred_username"] = in.User.SignInName(in.Tenant)
+	if in.User.Email != "" && in.granted("email") {
 		c["email"] = in.User.Email
 	}
 	if in.User.EmailVerified != nil {
@@ -110,26 +144,6 @@ func baseClaims(in TokenInput) map[string]any {
 	if in.User.Surname != "" {
 		c["family_name"] = in.User.Surname
 	}
-	if len(in.User.Roles) > 0 {
-		c["roles"] = in.User.Roles
-	}
-	if len(in.User.WIDs) > 0 {
-		c["wids"] = in.User.WIDs
-	}
-	addGroups(c, in)
-	return c
-}
-
-// AccessTokenClaims builds a Graph-audience access token (RPs must not
-// validate it; design §4.3).
-func AccessTokenClaims(in TokenInput) map[string]any {
-	c := baseClaims(in)
-	c["aud"] = graphAppID
-	c["scp"] = ScopeValue(in.Scopes)
-	// Entra names the client on the access token twice: azp for the
-	// authorized party, appid for the application.
-	c["azp"] = in.ClientID
-	c["appid"] = in.ClientID
 	return c
 }
 

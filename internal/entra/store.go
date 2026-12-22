@@ -379,6 +379,9 @@ func cloneConfig(c *Config) *Config {
 		out.Apps[i].Roles = append([]string(nil), a.Roles...)
 		out.Apps[i].Claims = append([]ClaimMapping(nil), a.Claims...)
 		out.Apps[i].OptionalClaims.IDToken = append([]OptionalClaim(nil), a.OptionalClaims.IDToken...)
+		for j, oc := range a.OptionalClaims.IDToken {
+			out.Apps[i].OptionalClaims.IDToken[j].AdditionalProperties = append([]string(nil), oc.AdditionalProperties...)
+		}
 		out.Apps[i].RedirectURIs = append([]RedirectURI(nil), a.RedirectURIs...)
 		out.Apps[i].Secrets = append([]AppSecret(nil), a.Secrets...)
 	}

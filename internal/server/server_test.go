@@ -233,7 +233,7 @@ func TestAdminRuntimeUserSignsIn(t *testing.T) {
 		t.Fatalf("create user: status %d %s", status, b)
 	}
 
-	auth := "/entra/" + tid + "/oauth2/v2.0/authorize?client_id=cid&redirect_uri=http://localhost/cb&response_type=code&scope=openid"
+	auth := "/entra/" + tid + "/oauth2/v2.0/authorize?client_id=cid&redirect_uri=http://localhost/cb&response_type=code&scope=openid%20profile"
 	// the picker offers the runtime user
 	status, _, b = adminDo(t, ts, http.MethodGet, auth, "")
 	if status != 200 || !strings.Contains(b, "runtimeuser") {

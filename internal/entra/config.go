@@ -443,8 +443,8 @@ func normalizeGroups(t *Tenant) error {
 }
 
 // reservedClaims are the claims Entra mode emits itself; a claims mapping may
-// not overwrite them. acct and upn are not in it: they are emitted only for an
-// app that lists them in optionalClaims, and any other app may map them.
+// not overwrite them, also when a token lacks them. acct and upn are not in
+// it: an app that does not list them in optionalClaims may map them.
 var reservedClaims = map[string]bool{
 	"iss": true, "aud": true, "iat": true, "nbf": true, "exp": true, "tid": true, "oid": true,
 	"sub": true, "ver": true, "name": true, "preferred_username": true, "uti": true, "nonce": true,
