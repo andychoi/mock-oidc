@@ -90,7 +90,7 @@ func (h *Handler) route(req *oauth2.Request, sc scope, rest string) routing.Resp
 	case get && rest == "v2.0/.well-known/openid-configuration":
 		return h.discovery(req, sc)
 	case get && rest == "discovery/v2.0/keys":
-		return routing.JSONString(h.keys.JWKS())
+		return routing.JSONString(h.keys.JWKS(Issuer(IssuerOrigin(req), h.conf().BasePath, tenantIDPlaceholder)))
 	case (get || post) && rest == "oauth2/v2.0/authorize":
 		return h.authorize(req, sc)
 	case post && rest == "oauth2/v2.0/token":
@@ -125,12 +125,12 @@ func IssuerOrigin(req *oauth2.Request) string {
 
 func (h *Handler) discovery(req *oauth2.Request, sc scope) routing.Response {
 	cfg := h.conf()
-	base := IssuerOrigin(req) + "/" + cfg.BasePath
-	issuerTID := "{tenantid}"
+	origin := IssuerOrigin(req)
+	issuerTID := tenantIDPlaceholder
 	if !sc.Multi() {
 		issuerTID = sc.Tenant.TID
 	}
-	ep := base + "/" + sc.Segment
+	ep := origin + "/" + cfg.BasePath + "/" + sc.Segment
 	return h.discoveryDoc(req, cfg, jsonx.Obj{
 		{Name: "token_endpoint", V: ep + "/oauth2/v2.0/token"},
 		{Name: "token_endpoint_auth_methods_supported", V: []string{"client_secret_post", "private_key_jwt", "client_secret_basic"}},
@@ -140,7 +140,7 @@ func (h *Handler) discovery(req *oauth2.Request, sc scope) routing.Response {
 		{Name: "id_token_signing_alg_values_supported", V: []string{"RS256"}},
 		{Name: "response_types_supported", V: []string{"code", "id_token", "code id_token", "id_token token"}},
 		{Name: "scopes_supported", V: []string{"openid", "profile", "email", "offline_access"}},
-		{Name: "issuer", V: base + "/" + issuerTID + "/v2.0"},
+		{Name: "issuer", V: Issuer(origin, cfg.BasePath, issuerTID)},
 		{Name: "request_uri_parameter_supported", V: false},
 		{Name: "authorization_endpoint", V: ep + "/oauth2/v2.0/authorize"},
 		{Name: "end_session_endpoint", V: ep + "/oauth2/v2.0/logout"},

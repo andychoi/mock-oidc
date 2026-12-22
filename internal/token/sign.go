@@ -50,14 +50,14 @@ func SignJWT(key *SigningKey, claims map[string]any, typ string) string {
 func PublicJWKSOf(keys ...*SigningKey) string {
 	arr := make(jsonx.Arr, 0, len(keys))
 	for _, k := range keys {
-		arr = append(arr, publicJWK(k))
+		arr = append(arr, PublicJWK(k))
 	}
 	return jsonx.Render(jsonx.Obj{{Name: "keys", V: arr}})
 }
 
-// publicJWK renders one public JWK with the field order the nimbus-based
+// PublicJWK renders one public JWK with the field order the nimbus-based
 // server emits (RSA: kty,e,use,kid,alg,n — EC: kty,use,crv,kid,x,y,alg).
-func publicJWK(k *SigningKey) jsonx.Obj {
+func PublicJWK(k *SigningKey) jsonx.Obj {
 	if k.RSA != nil {
 		return jsonx.Obj{
 			{Name: "kty", V: "RSA"},

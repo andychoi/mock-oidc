@@ -37,6 +37,10 @@ type TokenInput struct {
 	MappedClaims map[string]string
 }
 
+// tenantIDPlaceholder stands for the tenant in the issuer template of the
+// multi-tenant discovery documents and of the published signing keys.
+const tenantIDPlaceholder = "{tenantid}"
+
 // Issuer is the v2.0 issuer of a tenant: {origin}/{basePath}/{tid}/v2.0.
 func Issuer(origin, basePath, tid string) string {
 	return origin + "/" + basePath + "/" + tid + "/v2.0"

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/andychoi/mock-oidc/internal/jsonx"
 	"github.com/andychoi/mock-oidc/internal/token"
 )
 
@@ -66,9 +67,14 @@ func (k *KeySet) Sign(claims map[string]any) string {
 	return token.SignJWT(key, claims, "JWT")
 }
 
-// JWKS renders all published keys, oldest first.
-func (k *KeySet) JWKS() string {
+// JWKS renders all published keys, oldest first. Each key names the issuer
+// that signs with it, as Entra's keys documents do.
+func (k *KeySet) JWKS(issuer string) string {
 	k.mu.RLock()
 	defer k.mu.RUnlock()
-	return token.PublicJWKSOf(k.keys...)
+	arr := make(jsonx.Arr, 0, len(k.keys))
+	for _, key := range k.keys {
+		arr = append(arr, append(token.PublicJWK(key), jsonx.Field{Name: "issuer", V: issuer}))
+	}
+	return jsonx.Render(jsonx.Obj{{Name: "keys", V: arr}})
 }

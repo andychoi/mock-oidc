@@ -64,7 +64,7 @@ func TestPasskeyApproveIssuesCodeWithConfiguredAMR(t *testing.T) {
 		t.Fatal(err)
 	}
 	idToken, _ := body["id_token"].(string)
-	_, claims := verifyWithJWKS(t, h.keys.JWKS(), idToken)
+	_, claims := verifyWithJWKS(t, h.keys.JWKS("http://mock.test/entra/{tenantid}/v2.0"), idToken)
 	if !reflect.DeepEqual(claims["amr"], []any{"fido", "mfa"}) {
 		t.Errorf("amr = %v, want [fido mfa]", claims["amr"])
 	}
