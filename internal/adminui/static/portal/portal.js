@@ -189,7 +189,17 @@
 
   const OPTIONAL_CLAIMS = [
     { name: 'acct', description: "User's account status in the tenant: 0 for a member, 1 for a guest" },
-    { name: 'upn', description: 'User principal name. Needs the profile scope' }
+    { name: 'amr', description: 'How the user signed in, for example pwd and mfa' },
+    { name: 'email', description: 'Email address, also without the email scope' },
+    { name: 'family_name', description: 'Surname. Needs the profile scope' },
+    { name: 'given_name', description: 'Given name. Needs the profile scope' },
+    { name: 'upn', description: 'User principal name. Needs the profile scope' },
+    { name: 'xms_edov', description: 'Whether the email domain is verified. Needs an email claim' }
+  ];
+  const UPN_FORMS = [
+    { value: '', label: 'Guest: home address' },
+    { value: 'include_externally_authenticated_upn', label: 'Guest: user_home#EXT#@domain' },
+    { value: 'include_externally_authenticated_upn_without_hash', label: 'Guest: user_home_EXT_@domain' }
   ];
 
   /* ===== state ===== */
@@ -936,7 +946,7 @@
     add(optional, el('h2', null, 'Optional claims'));
     add(optional, el('p', 'note',
       'Optional claims are added to the ID tokens issued to this app. Without the entry the claim is absent, as in Entra. ' +
-      'This mock supports acct and upn, for ID tokens only.'));
+      'This mock supports ' + OPTIONAL_CLAIMS.map((o) => o.name).join(', ') + ', for ID tokens only.'));
     const optList = add(optional, el('div', 'rowlist'));
     function drawOptional() {
       const entries = local.optionalClaims.idToken;
@@ -945,9 +955,21 @@
       for (const c of entries) {
         const item = add(optList, el('div', 'rowitem'));
         const name = add(item, el('span', 'mono', c.name));
-        name.style.width = '80px';
+        name.style.width = '100px';
         name.style.flex = 'none';
         add(item, el('span', 'dim grow', OPTIONAL_CLAIMS.find((o) => o.name === c.name).description));
+        if (c.name === 'upn') {
+          const form = add(item, el('select'));
+          form.setAttribute('aria-label', 'UPN of a guest');
+          form.style.width = '260px';
+          form.style.flex = 'none';
+          for (const f of UPN_FORMS) add(form, el('option', null, f.label)).value = f.value;
+          form.value = (c.additionalProperties || [])[0] || '';
+          form.addEventListener('change', () => {
+            c.additionalProperties = form.value ? [form.value] : [];
+            mark();
+          });
+        }
         add(item, iconBtn('x', 'Remove optional claim ' + c.name, true)).addEventListener('click', () => {
           local.optionalClaims.idToken = entries.filter((o) => o !== c);
           mark();
