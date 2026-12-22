@@ -57,6 +57,24 @@ func TestEntraDemoConfigParses(t *testing.T) {
 			}
 		}
 	}
+	const corp, dealers = "11111111-1111-1111-1111-111111111111", "55555555-5555-5555-5555-555555555555"
+	for _, tc := range []struct {
+		tid, user, client    string
+		verified, department any
+	}{
+		{corp, "leo", "achat2", true, "Platform"},
+		{corp, "mina", "achat2", true, "Service Desk"},
+		{dealers, "dealer-ca001", "achat2-dealers", true, "CA001"},
+		{dealers, "dealer-multi", "achat2-dealers", true, "CA001,CA002"},
+		{dealers, "dealer-no-code", "achat2-dealers", true, nil},
+		{dealers, "dealer-unverified", "achat2-dealers", false, "AZ001"},
+	} {
+		id, _ := codeFlowTokens(t, h, tc.tid, tc.user, tc.client, "openid profile email")
+		if id["email"] == nil || id["xms_edov"] != tc.verified || id["department"] != tc.department {
+			t.Errorf("%s: email %v, xms_edov %v, department %v, want %v and %v", tc.user,
+				id["email"], id["xms_edov"], id["department"], tc.verified, tc.department)
+		}
+	}
 	// iam shows every claim it asks for on the CEO, and mfa-demo shows the
 	// passkey user's amr, which esm does not ask for.
 	mint := func(tid, username, clientID string) map[string]any {

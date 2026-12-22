@@ -213,7 +213,11 @@ the `mfa-demo` app), a disabled account (`disabled`), group overage (`many`), a 
 `partneradmin`), and a guest (`guest`, a Partner P account in the Corp tenant with a verified
 email).
 
-The demo registers four apps. Customer X and Partner P require consent, and the demo grants consent
+The tenant Dealers (`55555555-5555-5555-5555-555555555555`) holds dealer accounts. Their `department` is a dealer code, or several with
+commas: `dealer-ca001` (`CA001`), `dealer-il001` (`IL001`), `dealer-multi` (`CA001,CA002`), `dealer-no-code` (no department), and
+`dealer-unverified` (`AZ001`, an address that is not verified).
+
+The demo registers six apps. Customer X and Partner P require consent, and the demo grants consent
 to none of these apps there.
 
 | Client ID | Tenant | Optional claims | Notes |
@@ -222,6 +226,9 @@ to none of these apps there.
 | `iam` | Org Chart | `given_name`, `family_name`, `email`, `amr`, `xms_edov` | Accepts only its two redirect URIs |
 | `mfa-demo` | Corp | `amr` | Shows the `amr` of `passkey` and `jane`. `iam` does not cover their tenant, and `esm` does not ask for `amr`. |
 | `esm` | any | `acct`, `upn`, `email`, `xms_edov` | Accepts any redirect URI and secret |
+| `achat2`, `achat2-dealers` | any | `email`, `xms_edov` | Also map `user.department` to the claim `department`. Accept any redirect URI and secret |
+
+Entra says in `xms_edov`, not in `email_verified`, whether an address is verified.
 
 Admin consent: `…/entra/{tid|organizations}/v2.0/adminconsent?client_id=…&redirect_uri=…&state=…`.
 

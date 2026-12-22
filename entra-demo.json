@@ -29,7 +29,9 @@
           "membershipRule": "(user.extensionAttribute1 -eq \"DEPT002\")" },
         { "name": "GRP_REPORTS_CEO", "description": "The CEO's direct reports (dynamic)",
           "membershipRule": "Direct Reports for \"44444444-0000-0000-0000-000000000001\"" }
-      ] }
+      ] },
+    { "tid": "55555555-5555-5555-5555-555555555555", "name": "Dealers (demo)",
+      "domains": ["dealers.demo.local"], "groupClaimFormat": "name" }
   ],
   "consents": [
     { "clientId": "iam", "tid": "11111111-1111-1111-1111-111111111111" }
@@ -54,24 +56,30 @@
       "optionalClaims": { "idToken": [{ "name": "amr" }] } },
     { "clientId": "esm", "name": "ESM (multitenant)",
       "optionalClaims": { "idToken": [
-        { "name": "acct" }, { "name": "upn" }, { "name": "email" }, { "name": "xms_edov" }] } }
+        { "name": "acct" }, { "name": "upn" }, { "name": "email" }, { "name": "xms_edov" }] } },
+    { "clientId": "achat2", "name": "achat2 (employees)",
+      "claims": [{ "name": "department", "source": "user.department" }],
+      "optionalClaims": { "idToken": [{ "name": "email" }, { "name": "xms_edov" }] } },
+    { "clientId": "achat2-dealers", "name": "achat2 (dealers)",
+      "claims": [{ "name": "department", "source": "user.department" }],
+      "optionalClaims": { "idToken": [{ "name": "email" }, { "name": "xms_edov" }] } }
   ],
   "users": [
     { "username": "jane", "tid": "11111111-1111-1111-1111-111111111111", "name": "Jane Kim",
       "givenName": "Jane", "surname": "Kim", "upn": "jane@corp.demo.local",
       "email": "jane@corp.demo.local", "emailVerified": true, "amr": ["pwd", "mfa"], "admin": true,
-      "jobTitle": "Head of Platform", "officeLocation": "Seoul HQ",
+      "jobTitle": "Head of Platform", "department": "Platform", "officeLocation": "Seoul HQ",
       "businessPhones": ["+82-2-555-0100"], "mobilePhone": "+82-10-555-0101",
       "preferredLanguage": "en-US", "roles": ["Portal.Admin"],
       "wids": ["62e90394-69f5-4237-9190-012177145e10"],
       "groups": ["AMS Engineers", "PMO"] },
     { "username": "leo", "tid": "11111111-1111-1111-1111-111111111111", "name": "Leo Park",
       "givenName": "Leo", "surname": "Park", "email": "leo@corp.demo.local",
-      "jobTitle": "Platform Engineer", "officeLocation": "Seoul HQ",
+      "emailVerified": true, "department": "Platform", "jobTitle": "Platform Engineer", "officeLocation": "Seoul HQ",
       "preferredLanguage": "ko-KR", "manager": "jane", "groups": ["PMO"] },
     { "username": "mina", "tid": "11111111-1111-1111-1111-111111111111", "name": "Mina Cho",
       "givenName": "Mina", "surname": "Cho", "email": "mina@corp.demo.local",
-      "jobTitle": "Service Desk Lead", "manager": "jane", "groups": ["AMS Engineers"] },
+      "emailVerified": true, "department": "Service Desk", "jobTitle": "Service Desk Lead", "manager": "jane", "groups": ["AMS Engineers"] },
     { "username": "passkey", "tid": "11111111-1111-1111-1111-111111111111", "name": "Passkey MFA",
       "email": "passkey@corp.demo.local", "mfa": "passkey", "amr": ["fido", "mfa"] },
     { "username": "guest", "tid": "11111111-1111-1111-1111-111111111111", "name": "Riley Guest",
@@ -109,6 +117,16 @@
     { "username": "finlead", "tid": "44444444-4444-4444-4444-444444444444", "name": "Min Lee",
       "email": "min@org.demo.local", "jobTitle": "Finance Lead", "department": "Finance",
       "companyName": "Org Demo", "employeeId": "E0201", "manager": "ceo",
-      "onPremisesExtensionAttributes": { "extensionAttribute1": "DEPT002", "extensionAttribute2": "L5" } }
+      "onPremisesExtensionAttributes": { "extensionAttribute1": "DEPT002", "extensionAttribute2": "L5" } },
+    { "username": "dealer-ca001", "tid": "55555555-5555-5555-5555-555555555555", "name": "Iris Ellison",
+      "email": "lrk1@dealer-lrk.example", "emailVerified": true, "department": "CA001" },
+    { "username": "dealer-il001", "tid": "55555555-5555-5555-5555-555555555555", "name": "Pablo Moon",
+      "email": "hrx1@dealer-hrx.example", "emailVerified": true, "department": "IL001" },
+    { "username": "dealer-multi", "tid": "55555555-5555-5555-5555-555555555555", "name": "Leo Novak",
+      "email": "tsb1@dealer-tsb.example", "emailVerified": true, "department": "CA001,CA002" },
+    { "username": "dealer-no-code", "tid": "55555555-5555-5555-5555-555555555555", "name": "Avery Abbott",
+      "email": "hq1@headquarters.example", "emailVerified": true },
+    { "username": "dealer-unverified", "tid": "55555555-5555-5555-5555-555555555555", "name": "Soyeon Choi",
+      "email": "cpl1@dealer-cpl.example", "emailVerified": false, "department": "AZ001" }
   ]
 }
