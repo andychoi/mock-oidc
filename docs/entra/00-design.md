@@ -18,20 +18,21 @@ Emulated:
 - Tenant-specific sign-in (`/{tid}/…`) and multi-tenant sign-in (`/organizations/…`,
   `/common/…`), whose discovery `issuer` is the template `…/{tenantid}/v2.0`.
 - One signing key set shared by all tenants, with rotation.
-- Entra v2.0 ID token claims, including `tid`, `oid`, pairwise `sub`, `ver`, `xms_edov`, and
-  `amr`.
+- Entra v2.0 ID token claims, each present under the scope and app setting that Microsoft documents
+  (§4.1).
 - Group claims as display names or object IDs, and group overage.
 - Admin consent and the consent-missing error.
 - Per-user error injection, a disabled account, and a simulated passkey step.
 - App registrations that opt in to redirect-URI and client-secret enforcement
   ([`05-app-registrations-design.md`](05-app-registrations-design.md)). An unregistered
   `client_id` and secret still work everywhere.
-- The optional claims `acct` and `upn`, per app registration, and guest users (§4.4).
+- The optional claims `acct`, `amr`, `email`, `family_name`, `given_name`, `upn`, and `xms_edov`, per
+  app registration, and guest users (§4.4).
 
-Not emulated: real Conditional Access, Microsoft's UI and exact error wording, optional claims other
-than `acct` and `upn`, optional claims in access tokens, refresh-token redemption, implicit and
-hybrid flows, `form_post` and `fragment` response modes, tenant lookup by domain name in the path,
-SAML, and WS-Fed.
+Not emulated: real Conditional Access, Microsoft's UI and exact error wording, other optional
+claims, optional claims in access tokens, the `groupMembershipClaims` manifest property,
+refresh-token redemption, implicit and hybrid flows, `form_post` and `fragment` response modes,
+tenant lookup by domain name in the path, SAML, and WS-Fed.
 
 ## 2. Architecture
 
@@ -45,7 +46,7 @@ SAML, and WS-Fed.
 | `uuid.go` | UUIDv5 for derived user and group object IDs |
 | `keys.go` | `KeySet`: shared RS256 keys, rotation, signing, JWKS |
 | `claims.go` | Issuer, pairwise `sub`, ID and access token claims, groups and overage |
-| `optionalclaims.go` | `apps[].optionalClaims`: types, validation, and the `acct` and `upn` values |
+| `optionalclaims.go` | `apps[].optionalClaims`: types, validation, and the condition and value of each claim |
 | `consent.go` | Consent store, seeded from config, in memory |
 | `handler.go` | `Handler`, `RoutePattern`, `Handle` (dispatch), discovery, logout |
 | `authorize.go` | Account picker, sign-in submit, selection hints, passkey step, code store |
@@ -105,8 +106,8 @@ document quotes messages in their source case.
 
 The document also carries `response_types_supported`
 `["code","id_token","code id_token","id_token token"]` and `response_modes_supported` `["query","fragment","form_post"]`, copied from Entra
-although only `code` and `query` work. `claims_supported` includes `acct`, `upn`, and `idp`, which
-not every token has. It also has `subject_types_supported`
+although only `code` and `query` work. `claims_supported` lists claims that not every token has:
+the optional claims and `idp`. It also has `subject_types_supported`
 `["pairwise"]`, `id_token_signing_alg_values_supported` `["RS256"]`, `scopes_supported`,
 `token_endpoint_auth_methods_supported`, `request_uri_parameter_supported` `false`,
 `tenant_region_scope` `"NA"`, and `cloud_instance_name` `"microsoftonline.com"`. While Graph and
@@ -140,12 +141,13 @@ POST runs these checks in order:
 | 6 | All checks pass | A single-use code with a 10-minute TTL, redirected as `code` (with `state`) |
 
 The passkey page simulates the step. There is no WebAuthn and no authenticator. **Use passkey**
-posts `action=passkey-approve` and runs checks 3 to 6. **Cancel** posts `action=passkey-deny`
-and redirects `error=access_denied` "AADSTS500121: Authentication failed during strong
-authentication request." That code and wording are not checked against real Entra. The token's
-`amr` is the user's configured `amr`. The demo `passkey` user sets `["fido", "mfa"]`, and `fido`
-as Entra's value is an assumption. A GET with a resolved `login_hint` (including `prompt=none`)
-skips the page. `prompt=login` and `prompt=select_account` force the picker, and so the page.
+posts `action=passkey-approve` and runs checks 3 to 6. **Cancel** posts `action=passkey-deny` and
+redirects `error=access_denied` "AADSTS500121: Authentication failed during strong authentication
+request." That code and wording are not checked against real Entra. The token's `amr` is the user's
+configured `amr`, for an app that lists `amr` as an optional claim. The demo `passkey` user sets
+`["fido", "mfa"]`, and `fido` as Entra's value is an assumption. A GET with a resolved `login_hint`
+(including `prompt=none`) skips the page. `prompt=login` and `prompt=select_account` force the
+picker, and so the page.
 
 Error redirects carry `error`, `error_description`, and `state`. Real Entra shows some of these
 errors as a page instead. The mock redirects so relying parties can test their error handling.
@@ -196,7 +198,8 @@ when `offline_access` was requested. It is opaque, and the server cannot redeem 
 | POST | `/_entra/mint-token` | Tokens without the picker (below) |
 
 `mint-token` reads `tid`, `username`, `clientId` (default `mock`), and `scope` (default
-`openid profile email`) from the form or the query. It returns `access_token`, `id_token`,
+`openid profile email`) from the form or the query. The ID token follows §4.1, so a narrower `scope`
+or an app without the optional claim leaves claims out. It returns `access_token`, `id_token`,
 `token_type`, `expires_in`, and `scope`. An unknown tenant gets 400 "AADSTS90002", and an unknown
 user gets 400 "AADSTS50034". A user with `accountEnabled: false` or `error: invalid_grant` gets
 400 `invalid_grant` "AADSTS50057", as at the token endpoint. The MCP tool `entra_mint_token`
@@ -221,25 +224,36 @@ which the mock does not emulate.
 
 ### 4.1 ID token claims
 
+The conditions follow Microsoft's [ID token claims
+reference](https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference),
+[optional claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference),
+and [scopes](https://learn.microsoft.com/en-us/entra/identity-platform/scopes-oidc) pages
+(checked 2026-12-22). Every requested scope counts as granted. A missing claim never fails the
+sign-in. "Lists" means an entry in the app's `optionalClaims.idToken`
+([`05-app-registrations-design.md` §3](05-app-registrations-design.md#3-optional-claims)), so an
+unregistered client lists nothing.
+
 | Claim | Value |
 |---|---|
 | `iss` | `{origin}/{base}/{tid}/v2.0`, always the user's tenant, also for `organizations` and `common` |
 | `aud` | `client_id` |
 | `iat`, `nbf`, `exp` | Now, now, and now plus `tokenExpiry` |
-| `tid` | The user's tenant GUID, lowercase |
-| `oid` | The configured `oid`, else `UUIDv5(oidNamespace, tid + ":" + username)` |
+| `tid` | The user's tenant GUID, lowercase. Needs no scope: Microsoft's ID token page names none. |
+| `oid` | Only with the `profile` scope. The configured `oid`, else `UUIDv5(oidNamespace, tid + ":" + username)` |
 | `sub` | Pairwise: base64url(SHA-256(`client_id` + ":" + `oid`)), 43 characters. Stable per client, different across clients. |
 | `ver` | `"2.0"` |
-| `name` | User `name`, default the username |
-| `preferred_username` | User `upn`, else `email`, else `username@{first tenant domain}`, else the username. For a guest, `email`, else the UPN (§4.4). |
+| `name` | Only with the `profile` scope. User `name`, default the username. |
+| `preferred_username` | Only with the `profile` scope. User `upn`, else `email`, else `username@{first tenant domain}`, else the username. For a guest, `email`, else the UPN (§4.4). |
 | `nonce` | When sent to authorize |
-| `email` | Only when the user has an email and the scope contains `email` |
-| `xms_edov` | Only when the user sets `emailVerified` |
-| `amr` | Only when the user sets `amr` |
-| `given_name`, `family_name`, `roles`, `wids` | Only when the user sets `givenName`, `surname`, `roles`, or `wids` |
+| `email` | Only when the user has an email, and the scope contains `email`, the app lists `email`, or the user is a guest |
+| `xms_edov` | Only when the app lists it, the token has an `email` claim, and the user sets `emailVerified`. The value is `emailVerified`. |
+| `amr` | Only when the app lists it and the user sets `amr`. Needs no scope. |
+| `given_name`, `family_name` | Only when the app lists the claim, the scope contains `profile`, and the user sets `givenName` or `surname` |
+| `roles`, `wids` | Only when the user sets `roles` or `wids` |
 | `groups` | See §4.2 |
 | `uti` | A random 22-character string |
-| `acct`, `upn` | Only for an app that lists them in `optionalClaims`. `upn` also needs the `profile` scope. See [`05-app-registrations-design.md` §3](05-app-registrations-design.md#3-optional-claims). |
+| `acct` | Only when the app lists it. `0` for a member, `1` for a guest. |
+| `upn` | Only when the app lists it and the scope contains `profile`. A guest's value depends on `additionalProperties` ([`05-app-registrations-design.md` §3](05-app-registrations-design.md#3-optional-claims)). |
 | `idp` | Only for a guest: the home tenant's issuer, `{origin}/{base}/{homeTid}/v2.0` (§4.4) |
 | Mapped claims | From `apps[].claims` ([`04-org-directory-design.md` §7](04-org-directory-design.md#7-org-data-in-tokens-claims-mapping)) |
 
@@ -264,8 +278,11 @@ rule matches, without duplicates or blanks.
 
 ### 4.3 Access token
 
-The access token has the ID token claims except `nonce`, `idp`, and the mapped and optional claims.
-`aud` is
+The conditions of §4.1 are for ID tokens. The access token always has `oid`, `name`, and
+`preferred_username`. It has `xms_edov`, `amr`, `given_name`, `family_name`, `roles`, and `wids` when
+the user sets them, `email` with the `email` scope, and `groups` as in §4.2. A relying party must not
+read it: its audience is Graph, and Graph and `userinfo` find the user by its `oid`. It never has
+`nonce`, `idp`, `acct`, `upn`, or a mapped claim. `aud` is
 `00000003-0000-0000-c000-000000000000` (Microsoft Graph), and `azp` and `appid` are both the
 `client_id`. `scp` lists the requested scopes with resource prefixes stripped
 (`https://graph.microsoft.com/User.Read` becomes `User.Read`) and without `offline_access`. The
@@ -285,19 +302,21 @@ leaves the guest in place.
   members. It uses the home tenant's v2.0 issuer, so a relying party can compare `idp` with `iss`.
   Microsoft describes the value only as "usually an STS URI".
 - `acct` is `1` for an app that asks for it.
-- The UPN without a configured `upn` is `local_home#EXT#@{first tenant domain}`, from the `email`
-  (`riley@partner.example` gives `riley_partner.example#EXT#@corp.example`), else from the username.
-  A configured guest `upn` keeps the upper-case `#EXT#`. The rest is lowercased.
+- `email` is present without the `email` scope. Microsoft includes it by default "for guest accounts
+  that have an email address".
+- The UPN in the inviting tenant, without a configured `upn`, is
+  `local_home#EXT#@{first tenant domain}`, from the `email` (`riley@partner.example` gives
+  `riley_partner.example#EXT#@corp.example`), else from the username. A configured guest `upn` keeps
+  the upper-case `#EXT#`. The rest is lowercased. Graph returns this UPN. The `upn` claim has it
+  only for an app that sets `include_externally_authenticated_upn`, and otherwise equals
+  `preferred_username`.
 - `preferred_username` is the `email` when there is one, because the guest signs in with the home
   address. Microsoft does not document its value for guests (Unverified).
 - Graph's `userType` is `Guest`.
 
-Two differences from real Entra:
-
-- The `organizations` and `common` pickers list guests, and the token is for the inviting tenant.
-  Microsoft's [optional claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference)
-  says that a guest sign-in needs the tenant in the request. Test guests on the tenant path.
-- `email` needs the `email` scope. Entra includes it by default for a guest.
+One difference from real Entra: the `organizations` and `common` pickers list guests, and the token is
+for the inviting tenant. Microsoft's [optional claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference)
+says that a guest sign-in needs the tenant in the request. Test guests on the tenant path.
 
 ## 5. Configuration
 
@@ -390,6 +409,6 @@ deliberate: "turned off" is its own state, not "never configured".
 | No refresh-token grant | The IAM never refreshes upstream Entra tokens |
 | Test API under `/_entra/` | Tests reset state and rotate keys without a restart |
 
-Real Conditional Access, Microsoft's UI, and the exact claims of a real tenant (for example,
-whether a v2.0 ID token includes `amr`) still need a real tenant. The IAM plans a pre-launch smoke
+Real Conditional Access, Microsoft's UI, and the exact claim values of a real tenant (for example,
+the `amr` of a passkey sign-in) still need a real tenant. The IAM plans a pre-launch smoke
 test for them.

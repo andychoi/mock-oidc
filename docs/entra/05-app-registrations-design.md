@@ -35,8 +35,8 @@ http URLs or custom schemes such as `msal<id>://auth`. Duplicate URIs and duplic
 are rejected.
 
 An app registration that declares nothing beyond `clientId` gets the tokens of an unregistered
-client, except for the `roles` of app-only tokens and the ID token claims that `claims` and
-`optionalClaims` add. Registration is opt-in per app, per field.
+client: the default claims only. The exceptions are the `roles` of app-only tokens and the ID token
+claims that `claims` and `optionalClaims` add. Registration is opt-in per app, per field.
 
 ## 2. Enforcement
 
@@ -68,20 +68,40 @@ non-goal for this iteration.
 ```json
 {
   "clientId": "my-app",
-  "optionalClaims": { "idToken": [{ "name": "acct" }, { "name": "upn" }] }
+  "optionalClaims": { "idToken": [
+    { "name": "email" },
+    { "name": "xms_edov" },
+    { "name": "upn", "additionalProperties": ["include_externally_authenticated_upn"] }
+  ] }
 }
 ```
 
-| Claim | Value in the ID token |
-| --- | --- |
-| `acct` | `0` for a member of the tenant, `1` for a guest |
-| `upn` | The user principal name in the token's tenant (`User.PrincipalName`). Emitted only when `profile` was requested. |
+| Claim | Value in the ID token | Also needs |
+| --- | --- | --- |
+| `acct` | `0` for a member of the tenant, `1` for a guest | |
+| `amr` | The user's `amr` | A configured `amr` |
+| `email` | The user's `email`. The entry replaces the `email` scope. A guest's token has the claim without either. | A configured `email` |
+| `family_name` | The user's `surname` | The `profile` scope and a configured `surname` |
+| `given_name` | The user's `givenName` | The `profile` scope and a configured `givenName` |
+| `upn` | A member's user principal name (`User.PrincipalName`). A guest's value is below. | The `profile` scope |
+| `xms_edov` | The user's `emailVerified` | An `email` claim in the same token, and a configured `emailVerified` |
 
-An app without the entry, and an unregistered client, get no such claim. The sign-in does not fail.
-This absence is the point: a relying party that forgot the setting sees locally what it would see
-against Entra. An app with a `tid` applies the entries to that tenant's users only, as with `claims`.
-Optional claims never appear in the access token. Its audience is Graph, and Entra builds an access
-token from the manifest of the resource.
+A user without `emailVerified` gets no `xms_edov`. Microsoft does not say what a token looks like when
+the state is unknown (Unverified).
+
+`upn` accepts one of two `additionalProperties`. They change the claim for guests only:
+
+| `additionalProperties` | `upn` of the guest `riley@partner.example` in `corp.example` |
+| --- | --- |
+| `include_externally_authenticated_upn` | `riley_partner.example#EXT#@corp.example`, or the configured `upn` |
+| `include_externally_authenticated_upn_without_hash` | `riley_partner.example_EXT_@corp.example`: the same value with each `#` replaced by `_` |
+| none | `riley@partner.example`, the same value as `preferred_username`. A guest without an `email` has no known home address and gets the `#EXT#` form here too. |
+
+An app without the entry, and an unregistered client, do not get the claim, except for `email` as
+above. The sign-in does not fail. This absence is the point: a relying party that forgot the setting
+sees locally what it would see against Entra. An app with a `tid` applies the entries to that
+tenant's users only, as with `claims`. Optional claims never appear in the access token. Its
+audience is Graph, and Entra builds an access token from the manifest of the resource.
 
 An entry has `name`, `source`, `essential`, and `additionalProperties`. `essential` is accepted and
 changes nothing. `Config.normalize` refuses every entry the mock would not act on, at startup and on
@@ -92,10 +112,12 @@ an admin edit:
 | Anything in `accessToken` | `optionalClaims.accessToken is not supported; only idToken is` |
 | Anything in `saml2Token` | `optionalClaims.saml2Token is not supported; only idToken is` |
 | No `name` | `optionalClaims.idToken[0]: name is required` |
-| `email`, `xms_edov`, `groups`, or another claim that Entra mode emits by itself | `optionalClaims.idToken[0]: optional claim "email" needs no opt-in: Entra mode emits it without optionalClaims` |
-| Any other name. Names are case-sensitive. | `optionalClaims.idToken[0]: unsupported optional claim "ctry"; acct and upn are supported` |
+| `groups`, `idp`, or another claim that Entra mode emits by itself | `optionalClaims.idToken[0]: optional claim "groups" needs no opt-in: Entra mode emits it without optionalClaims` |
+| Any other name. Names are case-sensitive. | `optionalClaims.idToken[0]: unsupported optional claim "ctry"; the supported ones are acct, amr, email, family_name, given_name, upn, xms_edov` |
 | A `source` that is not null | `optionalClaims.idToken[0]: optional claim "upn": source must be null; directory extensions are not supported` |
-| Any `additionalProperties` | `optionalClaims.idToken[0]: optional claim "upn": additionalProperties are not supported` |
+| `additionalProperties` on a claim other than `upn` | `optionalClaims.idToken[0]: optional claim "email": additionalProperties are not supported` |
+| Another property on `upn` | `optionalClaims.idToken[0]: optional claim "upn": unsupported additional property "emit_as_roles"` |
+| Both `upn` properties | `optionalClaims.idToken[0]: optional claim "upn": use one of include_externally_authenticated_upn and include_externally_authenticated_upn_without_hash, not both` |
 | The same name twice | `duplicate optional claim "acct"` |
 | A name that `claims` also maps | `claim "upn" is in both claims and optionalClaims` |
 
@@ -103,24 +125,25 @@ an admin edit:
 returns these messages in lower case.
 
 `claims` may map `acct` or `upn` while the app does not list that name as an optional claim. That
-worked before optional claims existed, so the two names are not reserved.
+worked before optional claims existed, so the two names are not reserved. The other five names are.
 
 ### Differences from Microsoft's documentation
 
 The behavior follows Microsoft's [optional claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference)
-and [ID token claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference).
+and [ID token claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference)
+(checked 2026-12-22). These differences and open points remain:
 
 | Area | Here | Microsoft |
 | --- | --- | --- |
 | JSON type of `acct` | A number | Documents the values `0` and `1`, not the JSON type (Unverified) |
-| `upn` of a guest | The UPN in the inviting tenant, `local_home#EXT#@domain` | Documents that form for the additional property `include_externally_authenticated_upn`. Does not say what a guest's `upn` is without it (Unverified). |
-| `email` | Emitted with the `email` scope. Refused as an optional claim. | Also available as an optional claim, and included by default for a guest |
-| `xms_edov` | Emitted whenever the user sets `emailVerified`, with no opt-in. Refused as an optional claim, because the entry would change nothing. | An optional claim that needs the opt-in and an `email` claim |
-| `amr`, `given_name`, `family_name` | Emitted when the user sets them. Refused as optional claims. | Optional claims in v2.0 tokens |
-| Every other optional claim, directory extensions, `additionalProperties`, access tokens, SAML | Refused | Supported |
+| `upn` of a guest without an additional property | The home address | Says only that the claim is "changed in the token if the user is a guest in the tenant" (Unverified) |
+| Both `upn` properties in one entry | Refused | Does not say which one wins (Unverified) |
+| `xms_edov` of an unknown state | Absent | Not documented (Unverified) |
+| `groups`, `wids` | Emitted when the user has groups or `wids`, with no app setting | Need `groupMembershipClaims` in the app manifest |
+| Every other optional claim, other `additionalProperties`, directory extensions, access tokens, SAML | Refused | Supported |
 
-A relying party that needs `xms_edov` can therefore pass here with the setting missing. Check that
-setting against the real registration.
+A relying party that needs `groups` or `wids` can therefore pass here with the setting missing. Check
+`groupMembershipClaims` in the real registration.
 
 ## 4. Admin center page
 
@@ -148,8 +171,8 @@ Pages:
 - **Certificates & secrets**: New client secret dialog (description, 6, 12, or 24 month
   expiry) that shows the value once with a copy button, and the secrets table.
 - **App roles**: an editor for `roles[]` over the same Save and Discard bar.
-- **Token configuration**: adds and removes the optional claims `acct` and `upn`, and edits
-  `claims[]`, over the same bar.
+- **Token configuration**: adds and removes the seven optional claims, selects the form of a guest's
+  `upn`, and edits `claims[]`, over the same bar.
 
 Every page saves the whole registration, so a save on one page keeps the fields of the others.
 
@@ -198,13 +221,20 @@ curl -s -X POST "$BASE/admin/api/entra/reset"   # back to the config file
 
 ## 7. Seed
 
-`entra-demo.json` registers `iam` with two redirect URIs (a `web` https callback and a `spa`
-localhost callback) and names every app. No seed app carries secrets, so the demo
-configuration keeps its permissive token behavior. Registering redirect URIs on `iam` means
-authorize requests for that client ID now need a listed URI; use a different `client_id` for
-flows that must accept any redirect URI.
+`entra-demo.json` registers and names four apps: `iam-sync`, `iam`, `mfa-demo`, and `esm`. No seed app
+carries secrets, so the demo configuration keeps its permissive token behavior. `iam` has two redirect
+URIs (a `web` https callback and a `spa` localhost callback), so authorize requests for that client ID
+need a listed URI. Use a different `client_id` for flows that must accept any redirect URI.
 
-`esm` is a multitenant app with the optional claims `acct` and `upn`. It registers no redirect URIs,
-because its dev hosts vary and a registered URI turns on enforcement. The user `guest` in the Corp
-tenant has Partner P as home tenant and a verified email, so only `acct`, `idp`, and the UPN form
-separate it from a member.
+`iam` asks for `given_name`, `family_name`, `email`, `amr`, and `xms_edov`. The Org Chart user `ceo`
+has a value for each. `iam` belongs to the Org Chart tenant, so a Corp user gets none of them
+through it.
+
+`mfa-demo` is a Corp app that asks for `amr` only. It exists to show the `amr` of the Corp users
+`passkey` and `jane`.
+
+`esm` is a multitenant app with the optional claims `acct`, `upn`, `email`, and `xms_edov`. It
+registers no redirect URIs, because its dev hosts vary and a registered URI turns on enforcement.
+The user `guest` in the Corp tenant has Partner P as home tenant and a verified email, so only
+`acct` and `idp` tell it from a member. `esm` sets no `upn` property, so the guest's `upn` is the
+home address.

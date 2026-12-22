@@ -171,8 +171,9 @@ a named claim of the ID token issued to that `clientId`.
   `extensionAttribute1` to `3`. The `user.` prefix is required and is case-insensitive.
 - A claim name cannot repeat within an app and cannot be a claim Entra mode emits itself (`groups`,
   `roles`, `oid`, `appid`, and others). The reserved-name check is case-sensitive.
-- `acct` and `upn` can be mapped, because the mock emits them only for an app that lists them in
-  `optionalClaims`. The same name in both places of one app is refused
+- The reserved names include claims that a token may lack, such as `given_name` and `xms_edov`. List
+  those in `optionalClaims`. `acct` and `upn` can be mapped by an app that does not list them there.
+  The same name in both places of one app is refused
   ([`05-app-registrations-design.md` §3](05-app-registrations-design.md#3-optional-claims)).
 - An empty attribute is left out, not emitted as `""`.
 

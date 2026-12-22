@@ -10,7 +10,8 @@ Entra test tenant exists. Read the reference doc before changing an area. The pl
 (`docs/entra/01-plan.md`, `03-graph-plan.md`) are complete and kept as history.
 
 1. Sign-in, tokens, and guest users (`homeTid`, §4.4):
-   [`docs/entra/00-design.md`](docs/entra/00-design.md)
+   [`docs/entra/00-design.md`](docs/entra/00-design.md). An ID token claim is present only under the
+   scope or optional claim that Microsoft documents (§4.1). The access token has no such conditions.
 2. Account Graph API, `userinfo`, selection hints, app-only tokens:
    [`docs/entra/02-graph-design.md`](docs/entra/02-graph-design.md)
 3. Org directory: `department` and `extensionAttribute1-3`, dynamic groups (`rule.go`), `$filter`

@@ -106,8 +106,8 @@ it. `appOnly` is the one feature that is off by default (§8).
 | `graph.defaultPageSize`, `maxPageSize` | 100, 999 | `$top` default and clamp. A default above the maximum is clamped down. |
 | `graph.clockSkew` | 60 seconds | Leeway on `exp` and `nbf`. An explicit `0` means none. A negative value is rejected. |
 | `tenant.groups[]` | none | Group metadata: `name`, `description`, `mailNickname`, `mail`, `securityEnabled` (default `true`), `mailEnabled`, `oid`, and `membershipRule`. A configured `oid` must be a GUID, unique in the tenant, and is used in Graph and in `object_id` group claims alike. Group names that users list but nobody declares are created automatically. |
-| `user.givenName`, `surname` | none | `given_name` and `family_name` claims, and Graph fields |
-| `user.upn` | `email`, else `username@{first tenant domain}`, else the username. For a guest, `local_home#EXT#@{first tenant domain}`. | Graph `userPrincipalName`, the optional `upn` claim, and `preferred_username` in tokens and `userinfo` ([`00-design.md` §4.1](00-design.md#41-id-token-claims)). A guest with an `email` has that as `preferred_username`. |
+| `user.givenName`, `surname` | none | Graph fields, `userinfo`, the access token, and the optional ID token claims `given_name` and `family_name` ([`00-design.md` §4.1](00-design.md#41-id-token-claims)) |
+| `user.upn` | `email`, else `username@{first tenant domain}`, else the username. For a guest, `local_home#EXT#@{first tenant domain}`. | Graph `userPrincipalName`, the optional `upn` claim, and `preferred_username` in tokens and `userinfo` ([`00-design.md` §4.1](00-design.md#41-id-token-claims)). A guest with an `email` has that as `preferred_username`, and as the `upn` claim unless the app asks for the `#EXT#` form. |
 | `user.homeTid` | none | Makes the user a guest: Graph `userType` is `Guest` instead of `Member`, and tokens change as in [`00-design.md` §4.4](00-design.md#44-guests) |
 | `user.accountEnabled` | `true` | `false` shows in Graph, makes `userinfo` and Graph calls with that user's token answer 401, and fails the token endpoint with AADSTS50057. `error: "invalid_grant"` has the same effect. |
 | `user.jobTitle`, `officeLocation`, `businessPhones`, `mobilePhone`, `preferredLanguage` | none | Graph profile fields |
@@ -216,12 +216,13 @@ through the message.
 ### 5.3 UserInfo
 
 `GET` or `POST /{base}/{graph.basePath}/oidc/userinfo` returns OIDC claims, not the Graph shape:
-`sub` (the token's pairwise `sub`), `oid`, `tid`, `name`, `preferred_username` (as in the ID token),
-and `given_name`, `family_name`, and `email` when set. Responses carry `Cache-Control: no-store`.
-An app-only token gets `403 insufficient_scope`. Any token that fails §5.1, including an ID token,
-gets `401 invalid_token` with `WWW-Authenticate` and the description "The access token is
-invalid or expired." Discovery advertises the endpoint as `userinfo_endpoint` while
-`graph.userinfo` is on.
+`sub` (the token's pairwise `sub`), `oid`, `tid`, `name`, `preferred_username` (the ID token's
+value), and `given_name`, `family_name`, and `email` when set. The scope and optional-claim
+conditions of the ID token ([`00-design.md` §4.1](00-design.md#41-id-token-claims)) do not apply
+here. Responses carry `Cache-Control: no-store`. An app-only token gets `403 insufficient_scope`.
+Any token that fails §5.1, including an ID token, gets `401 invalid_token` with `WWW-Authenticate`
+and the description "The access token is invalid or expired." Discovery advertises the endpoint as
+`userinfo_endpoint` while `graph.userinfo` is on.
 
 ### 5.4 Query options
 
@@ -239,16 +240,18 @@ Every refused option, every `$filter` failure, and `$filter` on a single entity 
 
 ## 6. Token changes
 
-These change Entra tokens whether Graph is on or off, except the overage endpoint:
+These change Entra access tokens whether Graph is on or off, except the overage endpoint:
 
 1. `scp` carries short names with the resource prefix stripped
    (`https://graph.microsoft.com/User.Read` becomes `User.Read`) and without `offline_access`.
    The token response's `scope` field keeps every requested scope.
 2. The access token carries `azp` and `appid`, both set to the `client_id`.
-3. `given_name`, `family_name`, `roles`, and `wids` appear when the user sets them.
+3. `given_name`, `family_name`, `roles`, and `wids` appear when the user sets them. In the ID token,
+   `roles` and `wids` do too, but `given_name` and `family_name` also need the app's optional claim
+   and the `profile` scope ([`00-design.md` §4.1](00-design.md#41-id-token-claims)).
 4. `accountEnabled: false` fails the token endpoint with AADSTS50057, the same as
    `error: "invalid_grant"`.
-5. The group-overage endpoint points at this server's
+5. The group-overage endpoint, in both tokens, points at this server's
    `{origin}/{base}/graph/v1.0/users/{oid}/getMemberObjects` while Graph is on and
    `overageEndpoint` is `self`. Otherwise it is the real Graph URL.
 

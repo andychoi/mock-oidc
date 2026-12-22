@@ -204,18 +204,24 @@ The demo config `entra-demo.json` has four tenants:
 - Partner P `33333333-…` requires consent.
 - Org Chart `44444444-…` has org codes in `extensionAttribute1`, dynamic `GRP_DEPT_…` groups, a
   `Direct Reports for` group, and `org_code` and `department` claims mapped into the `iam`
-  app's ID token.
+  app's ID token. The user `ceo` has a value for each optional claim that `iam` asks for.
 
 The account picker asks for no password. Demo users cover an injected `interaction_required`
-error (`mfa`), a simulated passkey step (`passkey`, which signs in with `amr`
-`["fido", "mfa"]`), a disabled account (`disabled`), group overage (`many`), a manager chain
+error (`mfa`), a simulated passkey step (`passkey`, whose `amr` is `["fido", "mfa"]` in the tokens of
+the `mfa-demo` app), a disabled account (`disabled`), group overage (`many`), a manager chain
 (`leo` and `mina` report to `jane`), tenant admins for admin consent (`jane`, `custadmin`,
 `partneradmin`), and a guest (`guest`, a Partner P account in the Corp tenant with a verified
 email).
 
-The demo registers three apps: `iam-sync`, `iam`, and `esm`. `esm` is multitenant and asks for the
-optional claims `acct` and `upn`. It has no redirect URIs or secrets, so it accepts any of them.
-Customer X and Partner P require consent, and the demo grants `esm` none.
+The demo registers four apps. Customer X and Partner P require consent, and the demo grants consent
+to none of these apps there.
+
+| Client ID | Tenant | Optional claims | Notes |
+|---|---|---|---|
+| `iam-sync` | Corp | none | A daemon with app roles |
+| `iam` | Org Chart | `given_name`, `family_name`, `email`, `amr`, `xms_edov` | Accepts only its two redirect URIs |
+| `mfa-demo` | Corp | `amr` | Shows the `amr` of `passkey` and `jane`. `iam` does not cover their tenant, and `esm` does not ask for `amr`. |
+| `esm` | any | `acct`, `upn`, `email`, `xms_edov` | Accepts any redirect URI and secret |
 
 Admin consent: `…/entra/{tid|organizations}/v2.0/adminconsent?client_id=…&redirect_uri=…&state=…`.
 
@@ -230,9 +236,12 @@ configured username:
 
 ```bash
 curl -si "https://oidc.dev.test/entra/11111111-1111-1111-1111-111111111111/oauth2/v2.0/authorize\
-?response_type=code&client_id=iam&redirect_uri=http://app.test/cb&scope=openid&login_hint=jane@corp.demo.local" \
+?response_type=code&client_id=esm&redirect_uri=http://app.test/cb&scope=openid%20profile%20email&login_hint=jane@corp.demo.local" \
   | grep -i location          # 302 straight to ?code=…
 ```
+
+Request `profile` as well as `openid`. With `openid` alone the ID token has no `oid`, `name`, or
+`preferred_username` ([ID token claims](#id-token-claims-optional-claims-and-guests)).
 
 `prompt=select_account` or `prompt=login` shows the picker anyway, with the hinted account
 marked. `"ignoreLoginHint": true` turns the shortcut off. `domain_hint=` narrows the
@@ -240,10 +249,26 @@ marked. `"ignoreLoginHint": true` turns the shortcut off. `domain_hint=` narrows
 resolves and otherwise redirects with `error=interaction_required` (AADSTS50058). The mock keeps
 no session, so a resolvable hint stands in for one.
 
-### Optional claims and guests
+### ID token claims, optional claims, and guests
 
-An app gets the `acct` and `upn` claims only when its registration asks for them, as in Entra.
-`optionalClaims` has the shape of the Entra app manifest. A user with a `homeTid` is a guest:
+The mock emits a claim in the ID token under the conditions that Microsoft documents. A relying party
+that forgot a scope or an app setting sees here what it would see against Entra: the claim is absent
+and the sign-in still succeeds.
+
+| ID token claim | Present when |
+|---|---|
+| `tid`, `sub`, `iss`, `aud`, `ver` | Always |
+| `oid`, `name`, `preferred_username` | `profile` was requested |
+| `email` | The user has an address, and `email` was requested, the app lists `email`, or the user is a guest |
+| `given_name`, `family_name` | The app lists the claim, `profile` was requested, and the user has the attribute |
+| `amr` | The app lists `amr`, and the user has `amr` configured |
+| `xms_edov` | The app lists `xms_edov`, the token has an `email` claim, and the user has `emailVerified` configured |
+| `acct` | The app lists `acct`. `0` for a member, `1` for a guest. |
+| `upn` | The app lists `upn`, and `profile` was requested |
+| `idp` | The user is a guest |
+
+An app lists a claim in `optionalClaims`, which has the shape of the Entra app manifest. An
+unregistered `client_id` lists nothing. A user with a `homeTid` is a guest:
 
 ```json
 {
@@ -252,44 +277,58 @@ An app gets the `acct` and `upn` claims only when its registration asks for them
   ],
   "apps": [
     { "clientId": "my-app",
-      "optionalClaims": { "idToken": [{ "name": "acct" }, { "name": "upn" }] } }
+      "optionalClaims": { "idToken": [
+        { "name": "acct" },
+        { "name": "email" },
+        { "name": "xms_edov" },
+        { "name": "upn", "additionalProperties": ["include_externally_authenticated_upn"] }
+      ] } }
   ],
   "users": [
-    { "username": "jane", "tid": "11111111-1111-1111-1111-111111111111", "email": "jane@corp.example" },
+    { "username": "jane", "tid": "11111111-1111-1111-1111-111111111111",
+      "email": "jane@corp.example", "emailVerified": true },
     { "username": "riley", "tid": "11111111-1111-1111-1111-111111111111",
-      "homeTid": "33333333-3333-3333-3333-333333333333", "email": "riley@partner.example" }
+      "homeTid": "33333333-3333-3333-3333-333333333333",
+      "email": "riley@partner.example", "emailVerified": true }
   ]
 }
 ```
 
-| ID token claim | Member | Guest | Emitted when |
-|---|---|---|---|
-| `acct` | `0` | `1` | The app lists `acct` |
-| `upn` | `jane@corp.example` | `riley_partner.example#EXT#@corp.example` | The app lists `upn`, and `profile` was requested |
-| `idp` | absent | `…/entra/33333333-3333-3333-3333-333333333333/v2.0` | Always for a guest |
+The `additionalProperties` of `upn` change its value for a guest. A member's `upn` is the same in
+every row:
 
-If the setting is missing, the claim is absent and the sign-in still succeeds. An app that needs
-`acct` must treat a missing `acct` as a configuration error, not as a member. To compare the
-cases on the demo config:
+| `additionalProperties` | `upn` of `riley` |
+|---|---|
+| `include_externally_authenticated_upn` | `riley_partner.example#EXT#@corp.example` |
+| `include_externally_authenticated_upn_without_hash` | `riley_partner.example_EXT_@corp.example` |
+| none | `riley@partner.example`, the home address (Unverified: Microsoft does not document this value) |
+
+An app that needs `acct` or `xms_edov` must treat a missing claim as a configuration error, not as a
+member or as a verified email. To compare the cases on the demo config:
 
 ```bash
 BASE=https://oidc.dev.test
-claims() {   # claims <username> <clientId>
+claims() {   # claims <username> <clientId> [scope]
   curl -s -X POST "$BASE/entra/_entra/mint-token" -d tid=11111111-1111-1111-1111-111111111111 \
-    -d "username=$1" -d "clientId=$2" | jq -r .id_token \
+    -d "username=$1" -d "clientId=$2" -d "scope=${3:-openid profile email}" | jq -r .id_token \
     | jq -Rc 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson
-              | with_entries(select(.key | IN("acct", "upn", "idp")))'
+              | with_entries(select(.key | IN("oid", "email", "xms_edov", "amr", "acct", "upn", "idp")))'
 }
-claims jane esm          # {"acct":0,"upn":"jane@corp.demo.local"}
-claims guest esm         # acct 1, the #EXT# upn, and idp
-claims guest other-app   # idp only: other-app has no optional claims
+claims jane esm                 # acct 0, email, oid, upn jane@corp.demo.local, and xms_edov true
+claims jane esm openid          # acct 0, email, and xms_edov: no profile scope, so no oid and no upn
+claims jane other-app           # email and oid: other-app has no optional claims
+claims jane other-app openid    # {}
+claims guest esm                # acct 1, email, idp, oid, upn riley@partner-p.demo.local, and xms_edov true
+claims guest other-app openid   # email and idp: a guest's email needs no scope
+claims passkey mfa-demo         # amr ["fido","mfa"], email, and oid
 ```
 
-The mock supports `acct` and `upn` in ID tokens. The config loader refuses any other optional
-claim, with a reason. `email` and `xms_edov` need no setting here, but real Entra emits `xms_edov`
-only for an app that asks for it, so the mock cannot show that this setting is missing. The
+The mock supports `acct`, `amr`, `email`, `family_name`, `given_name`, `upn`, and `xms_edov`, in ID
+tokens only. The config loader refuses any other optional claim, with a reason. `groups` and `wids`
+need no setting here, but real Entra needs `groupMembershipClaims` in the app manifest, so the mock
+cannot show that this setting is missing. The
 [reference](docs/entra/05-app-registrations-design.md#3-optional-claims) lists every rule and the
-differences from Microsoft's documentation.
+remaining differences from Microsoft's documentation.
 
 ### Check the issuer of the signing key
 
@@ -382,7 +421,7 @@ All paths are under `/entra/_entra/`:
 | POST | `rotate-keys` | Rotate the signing key |
 | GET | `groups?tid=…` | Map group names to object IDs |
 | GET | `users?tid=…` | The directory as Graph sees it |
-| POST | `mint-token` | Mint tokens without the picker. Takes `tid`, `username`, and optional `clientId` and `scope`. |
+| POST | `mint-token` | Mint tokens without the picker. Takes `tid`, `username`, and optional `clientId` and `scope` (default `openid profile email`). The [ID token rules](#id-token-claims-optional-claims-and-guests) apply. |
 
 `mint-token` refuses a disabled account or one configured with `"error": "invalid_grant"`, as the
 token endpoint does.
@@ -400,9 +439,10 @@ stay permissive. Details and divergences are in
 ### Not emulated
 
 Real Conditional Access, Microsoft's UI and exact error wording, refresh-token redemption, implicit
-and hybrid flows, optional claims other than `acct` and `upn`, Graph writes, OData beyond the subset
-above, nested groups (`transitiveMemberOf` equals `memberOf`), device code flow, and Graph beyond
-accounts and groups.
+and hybrid flows, `groupMembershipClaims`, optional claims other than the seven
+[above](#id-token-claims-optional-claims-and-guests), Graph writes, OData beyond the subset above,
+nested groups (`transitiveMemberOf` equals `memberOf`), device code flow, and Graph beyond accounts
+and groups.
 
 ## User directory
 
