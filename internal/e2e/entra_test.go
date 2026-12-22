@@ -128,9 +128,16 @@ func TestEntraUnknownTenant(t *testing.T) {
 
 func TestEntraKeysSharedAcrossTenants(t *testing.T) {
 	_, base := startServer(t, entraConfig)
-	_, _, corp := do(t, http.MethodGet, base+"/entra/"+tidCorp+"/discovery/v2.0/keys", "", nil)
-	_, _, cust := do(t, http.MethodGet, base+"/entra/"+tidCust+"/discovery/v2.0/keys", "", nil)
-	_, _, common := do(t, http.MethodGet, base+"/entra/common/discovery/v2.0/keys", "", nil)
+	// The documents differ only in the issuer, which is the path's own.
+	keys := func(seg, issuerTID string) string {
+		_, _, body := do(t, http.MethodGet, base+"/entra/"+seg+"/discovery/v2.0/keys", "", nil)
+		issuer := `"issuer" : "` + base + "/entra/" + issuerTID + `/v2.0"`
+		if n := strings.Count(body, issuer); n != 1 {
+			t.Fatalf("%s: want one key with %s:\n%s", seg, issuer, body)
+		}
+		return strings.Replace(body, issuer, `"issuer" : ""`, 1)
+	}
+	corp, cust, common := keys(tidCorp, tidCorp), keys(tidCust, tidCust), keys("common", "{tenantid}")
 	if corp != cust || corp != common || !strings.Contains(corp, `"entra-1"`) {
 		t.Fatalf("key sets differ or missing kid:\n%s\n%s\n%s", corp, cust, common)
 	}

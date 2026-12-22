@@ -293,13 +293,14 @@ differences from Microsoft's documentation.
 
 ### Check the issuer of the signing key
 
-Each key in `/entra/{tid|organizations|common}/discovery/v2.0/keys` has an `issuer`, the template
-`…/entra/{tenantid}/v2.0` with a literal `{tenantid}`. Microsoft requires a relying party that
+Each key in `/entra/{tid|organizations|common}/discovery/v2.0/keys` has an `issuer`. On
+`organizations` and `common` it is the template `…/entra/{tenantid}/v2.0` with a literal
+`{tenantid}`. On a tenant path it is that tenant's issuer. Microsoft requires a relying party that
 uses the multi-tenant metadata to check it
 ([access tokens](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens#validate-the-signing-key-issuer)):
 
 1. Find the key that the token's `kid` names.
-2. Replace `{tenantid}` in the key's `issuer` with the token's `tid`.
+2. If the key's `issuer` contains `{tenantid}`, replace it with the token's `tid`.
 3. Reject the token unless the result equals its `iss`.
 
 ```bash

@@ -42,7 +42,7 @@ type TokenInput struct {
 }
 
 // tenantIDPlaceholder stands for the tenant in the issuer template of the
-// multi-tenant discovery documents and of the published signing keys.
+// multi-tenant discovery and keys documents.
 const tenantIDPlaceholder = "{tenantid}"
 
 // Issuer is the v2.0 issuer of a tenant: {origin}/{basePath}/{tid}/v2.0.

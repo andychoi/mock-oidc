@@ -58,8 +58,8 @@ func TestEntraKeyIssuerMatchesTokenIssuerOnBothOrigins(t *testing.T) {
 				t.Fatalf("%s keys: %v %s", seg, err, body)
 			}
 			for _, k := range doc.Keys {
-				if !strings.Contains(k.Issuer, "{tenantid}") {
-					t.Errorf("%s %s: key issuer %q has no {tenantid}", base, seg, k.Issuer)
+				if templated := strings.Contains(k.Issuer, "{tenantid}"); templated != (seg != tidCorp) {
+					t.Errorf("%s %s: key issuer %q, templated = %v", base, seg, k.Issuer, templated)
 				}
 				if got := strings.Replace(k.Issuer, "{tenantid}", claims["tid"].(string), 1); got != claims["iss"] {
 					t.Errorf("%s %s: key issuer %q, token iss %v", base, seg, got, claims["iss"])

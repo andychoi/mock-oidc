@@ -204,18 +204,18 @@ calls the same code.
 
 ### 3.6 Keys
 
-Each key in a keys document has an `issuer`: `{origin}/{base}/{tenantid}/v2.0`, with a literal
-`{tenantid}`. `{origin}` is the request's, as in `iss`, so the two agree when the relying party
-reads the keys and gets the token on the same origin. A relying party replaces `{tenantid}` with the
-token's `tid` and compares the result with `iss`. Microsoft describes the check in [access
+Each key in a keys document has the `issuer` of the discovery document on the same path (§3.1): the
+template `{origin}/{base}/{tenantid}/v2.0`, with a literal `{tenantid}`, on `organizations` and
+`common`, and the tenant's own issuer on a tenant path. `{origin}` is the request's, as in `iss`, so
+the two agree when the relying party reads the keys and gets the token on the same origin. A relying
+party replaces a `{tenantid}` with the token's `tid` and compares the result with `iss`. Microsoft
+describes the check in [access
 tokens](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens#validate-the-signing-key-issuer).
 The navikt `/{issuer}/jwks` documents have no `issuer`, as in 6.0.2.
 
-The mock uses the template on tenant paths too. Real Entra uses it on `organizations` and `common`,
-where `common` also has keys with the issuer of the personal-account tenant. On
-`login.microsoftonline.com/{tid}/discovery/v2.0/keys` it returned the tenant's own issuer for every
-key (observed on one tenant, 2026-12-22). A relying party that compares a key `issuer` without
-`{tenantid}` as it is accepts both forms.
+This is what `login.microsoftonline.com` returned on `organizations`, `common`, and one tenant path
+(observed 2026-12-22). There, `common` also has keys with the issuer of the personal-account tenant,
+which the mock does not emulate.
 
 ## 4. Tokens
 

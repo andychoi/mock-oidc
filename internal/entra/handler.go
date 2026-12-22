@@ -90,7 +90,7 @@ func (h *Handler) route(req *oauth2.Request, sc scope, rest string) routing.Resp
 	case get && rest == "v2.0/.well-known/openid-configuration":
 		return h.discovery(req, sc)
 	case get && rest == "discovery/v2.0/keys":
-		return routing.JSONString(h.keys.JWKS(Issuer(IssuerOrigin(req), h.conf().BasePath, tenantIDPlaceholder)))
+		return routing.JSONString(h.keys.JWKS(h.scopeIssuer(req, sc)))
 	case (get || post) && rest == "oauth2/v2.0/authorize":
 		return h.authorize(req, sc)
 	case post && rest == "oauth2/v2.0/token":
@@ -123,13 +123,19 @@ func IssuerOrigin(req *oauth2.Request) string {
 	return u.Scheme + "://" + u.Host
 }
 
+// scopeIssuer is the issuer that sc's metadata names: the tenant's own on a
+// tenant path, the {tenantid} template on the multi-tenant ones.
+func (h *Handler) scopeIssuer(req *oauth2.Request, sc scope) string {
+	tid := tenantIDPlaceholder
+	if !sc.Multi() {
+		tid = sc.Tenant.TID
+	}
+	return Issuer(IssuerOrigin(req), h.conf().BasePath, tid)
+}
+
 func (h *Handler) discovery(req *oauth2.Request, sc scope) routing.Response {
 	cfg := h.conf()
 	origin := IssuerOrigin(req)
-	issuerTID := tenantIDPlaceholder
-	if !sc.Multi() {
-		issuerTID = sc.Tenant.TID
-	}
 	ep := origin + "/" + cfg.BasePath + "/" + sc.Segment
 	return h.discoveryDoc(req, cfg, jsonx.Obj{
 		{Name: "token_endpoint", V: ep + "/oauth2/v2.0/token"},
@@ -140,7 +146,7 @@ func (h *Handler) discovery(req *oauth2.Request, sc scope) routing.Response {
 		{Name: "id_token_signing_alg_values_supported", V: []string{"RS256"}},
 		{Name: "response_types_supported", V: []string{"code", "id_token", "code id_token", "id_token token"}},
 		{Name: "scopes_supported", V: []string{"openid", "profile", "email", "offline_access"}},
-		{Name: "issuer", V: Issuer(origin, cfg.BasePath, issuerTID)},
+		{Name: "issuer", V: h.scopeIssuer(req, sc)},
 		{Name: "request_uri_parameter_supported", V: false},
 		{Name: "authorization_endpoint", V: ep + "/oauth2/v2.0/authorize"},
 		{Name: "end_session_endpoint", V: ep + "/oauth2/v2.0/logout"},
