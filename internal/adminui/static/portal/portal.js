@@ -187,6 +187,11 @@
     'user.officelocation', 'user.extensionattribute1', 'user.extensionattribute2', 'user.extensionattribute3'
   ];
 
+  const OPTIONAL_CLAIMS = [
+    { name: 'acct', description: "User's account status in the tenant: 0 for a member, 1 for a guest" },
+    { name: 'upn', description: 'User principal name. Needs the profile scope' }
+  ];
+
   /* ===== state ===== */
 
   let snapshot = null;  // the GET entra document
@@ -613,7 +618,8 @@
       signInAudience: app.signInAudience,
       redirectUris: app.redirectUris || [],
       roles: app.roles || [],
-      claims: app.claims || []
+      claims: app.claims || [],
+      optionalClaims: app.optionalClaims
     };
   }
 
@@ -926,8 +932,48 @@
     const bar = saveBar(pane, app, () => local);
     const mark = bar.mark;
 
+    const optional = add(pane, el('section', 'section'));
+    add(optional, el('h2', null, 'Optional claims'));
+    add(optional, el('p', 'note',
+      'Optional claims are added to the ID tokens issued to this app. Without the entry the claim is absent, as in Entra. ' +
+      'This mock supports acct and upn, for ID tokens only.'));
+    const optList = add(optional, el('div', 'rowlist'));
+    function drawOptional() {
+      const entries = local.optionalClaims.idToken;
+      optList.replaceChildren();
+      if (!entries.length) add(optList, el('div', 'rowitem dim', 'No optional claims.'));
+      for (const c of entries) {
+        const item = add(optList, el('div', 'rowitem'));
+        const name = add(item, el('span', 'mono', c.name));
+        name.style.width = '80px';
+        name.style.flex = 'none';
+        add(item, el('span', 'dim grow', OPTIONAL_CLAIMS.find((o) => o.name === c.name).description));
+        add(item, iconBtn('x', 'Remove optional claim ' + c.name, true)).addEventListener('click', () => {
+          local.optionalClaims.idToken = entries.filter((o) => o !== c);
+          mark();
+          drawOptional();
+        });
+      }
+      const missing = OPTIONAL_CLAIMS.filter((o) => !entries.some((c) => c.name === o.name));
+      if (!missing.length) return;
+      const addRowEl = add(optList, el('div', 'rowadd'));
+      const sel = add(addRowEl, el('select'));
+      sel.setAttribute('aria-label', 'Optional claim');
+      sel.style.width = '220px';
+      sel.style.flex = 'none';
+      for (const o of missing) add(sel, el('option', null, o.name)).value = o.name;
+      const btn = add(addRowEl, el('button', 'cmd', 'Add optional claim'));
+      btn.type = 'button';
+      btn.addEventListener('click', () => {
+        entries.push({ name: sel.value });
+        mark();
+        drawOptional();
+      });
+    }
+    drawOptional();
+
     const sec = add(pane, el('section', 'section'));
-    add(sec, el('h2', null, 'Token configuration'));
+    add(sec, el('h2', null, 'Claims mapping'));
     add(sec, el('p', 'note',
       'Claims mappings are added to the ID tokens issued to this app, the way an Entra claims-mapping policy does. ' +
       'Reserved claims (sub, tid, oid, groups, …) cannot be mapped.'));

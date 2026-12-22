@@ -583,7 +583,8 @@
       add(tr, el('td', 'mono', u.tid));
       const nameTd = add(tr, el('td', null, u.name));
       if (u.accountEnabled === false) nameTd.appendChild(chip('chip-attention', 'disabled'));
-      const upnTd = add(tr, el('td', null, u.upn || u.email || '—'));
+      if (u.homeTid) nameTd.appendChild(chip('', 'guest', 'home tenant: ' + u.homeTid));
+      const upnTd = add(tr, el('td', null, u.upn || (u.homeTid ? '' : u.email) || '—'));
       if (u.manager) upnTd.title = 'manager: ' + u.manager;
       const statics = new Set((u.groups || []).filter(Boolean));
       const dyn = (u.dynamicGroups || []).filter((g) => !statics.has(g));
@@ -651,7 +652,9 @@
       { name: 'givenName', label: 'Given name', type: 'text', value: u && u.givenName },
       { name: 'surname', label: 'Surname', type: 'text', value: u && u.surname },
       { name: 'upn', label: 'User principal name', type: 'text', value: u && u.upn,
-        placeholder: 'defaults to the email or username@domain', wide: true },
+        placeholder: 'defaults to the email or username@domain; for a guest, home_address#EXT#@domain', wide: true },
+      { name: 'homeTid', label: 'Home tenant ID (makes the user a guest)', type: 'text', value: u && u.homeTid,
+        placeholder: 'empty for a member', wide: true },
       { name: 'jobTitle', label: 'Job title', type: 'text', value: u && u.jobTitle },
       { name: 'officeLocation', label: 'Office location', type: 'text', value: u && u.officeLocation },
       { name: 'mobilePhone', label: 'Mobile phone', type: 'text', value: u && u.mobilePhone },
