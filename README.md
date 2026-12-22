@@ -106,14 +106,15 @@ in-memory state only. A restart returns to the config files, and every page has 
   token-callback issuer, and runtime toggles for interactive login, refresh-token rotation,
   Entra mode, and the Entra Graph API.
 - **Entra** (only when configured) edits tenants and users, including the profile fields Graph
-  serves. It lists app registrations, consents with per-row revoke, and signing keys with
-  rotation, and has **Reset to config**. Edits get the same validation as the config file.
+  serves and the home tenant that makes a user a guest. It lists app registrations, consents with
+  per-row revoke, and signing keys with rotation, and has **Reset to config**. Edits get the same
+  validation as the config file.
 - **Entra admin center** (`/admin/portal/`, linked from the Entra page when configured) is a
   replica of the Microsoft Entra admin center's App registrations experience: the list, New
   registration, Overview with the Essentials panel, Authentication (redirect URIs),
-  Certificates & secrets (client secrets), App roles, and Token configuration. Registering a
-  redirect URI or a client secret opts that app into enforcement (see
-  [Entra mode](#entra-mode)).
+  Certificates & secrets (client secrets), App roles, and Token configuration (optional claims
+  and claims mapping). Registering a redirect URI or a client secret opts that app into
+  enforcement (see [Entra mode](#entra-mode)).
 - **Directory** edits the login page's quick-pick users. The login page fetches them live. The
   directory loads from `USER_DIRECTORY_PATH`, or from `./demo-users.json` when that variable is
   unset and the file exists. The login page still accepts any username.
@@ -129,10 +130,10 @@ The dashboard calls a JSON API under `/admin/api/`:
 | POST | `entra/rotate-keys` | Rotate the signing key |
 | POST | `entra/tenants` | Create a tenant |
 | PUT, DELETE | `entra/tenants/{tid}` | Update or delete a tenant |
-| POST | `entra/users` | Create a user |
+| POST | `entra/users` | Create a user. `homeTid` makes the user a guest. |
 | PUT, DELETE | `entra/users/{tid}/{username}` | Update or delete a user |
 | POST | `entra/apps` | Register an app. Returns the created registration, with the generated client ID when the request leaves `clientId` empty. |
-| PUT, DELETE | `entra/apps/{clientId}` | Update a registration (secrets are kept), or delete it with its consents |
+| PUT, DELETE | `entra/apps/{clientId}` | Replace a registration, or delete it with its consents. A PUT clears the `redirectUris`, `roles`, `claims`, and `optionalClaims` that the body omits. It keeps the secrets. |
 | POST | `entra/apps/{clientId}/secrets` | Add a client secret. Body `{"description", "expires"}`, `expires` one of `6m`, `12m`, `24m` or an RFC 3339 timestamp. Returns the one-time value. |
 | DELETE | `entra/apps/{clientId}/secrets/{secretId}` | Delete a client secret |
 | DELETE | `entra/consents/{clientId}/{tid}` | Revoke a consent |
@@ -166,7 +167,8 @@ claude mcp add --transport http mock-oidc https://oidc.dev.test/admin/mcp
   `entra_delete_tenant`, `entra_create_user`, `entra_update_user`, `entra_delete_user`,
   `entra_create_app`, `entra_update_app`, `entra_delete_app`, `entra_add_app_secret`,
   `entra_delete_app_secret`, `entra_revoke_consent`, `entra_reset`, `entra_rotate_keys`,
-  `entra_mint_token`.
+  `entra_mint_token`. `entra_create_app` and `entra_update_app` take `optionalClaims`, and the
+  user tools take `homeTid`. An update clears the fields it omits, except client secrets.
 
 The endpoint is Streamable HTTP, stateless, and JSON only. It serves protocol `2026-07-28` and
 the `initialize`-based versions `2025-03-26` to `2025-11-25`. Every request needs
@@ -184,6 +186,8 @@ config. With neither, Entra mode is off. Reference:
   [docs/entra/02-graph-design.md](docs/entra/02-graph-design.md)
 - Org directory, dynamic groups, `$filter`, and claim mapping:
   [docs/entra/04-org-directory-design.md](docs/entra/04-org-directory-design.md)
+- App registrations and optional claims:
+  [docs/entra/05-app-registrations-design.md](docs/entra/05-app-registrations-design.md)
 
 | Value | Per tenant | "Sign in with Microsoft" (multi-tenant) |
 |---|---|---|
@@ -205,8 +209,13 @@ The demo config `entra-demo.json` has four tenants:
 The account picker asks for no password. Demo users cover an injected `interaction_required`
 error (`mfa`), a simulated passkey step (`passkey`, which signs in with `amr`
 `["fido", "mfa"]`), a disabled account (`disabled`), group overage (`many`), a manager chain
-(`leo` and `mina` report to `jane`), and tenant admins for admin consent (`jane`, `custadmin`,
-`partneradmin`).
+(`leo` and `mina` report to `jane`), tenant admins for admin consent (`jane`, `custadmin`,
+`partneradmin`), and a guest (`guest`, a Partner P account in the Corp tenant with a verified
+email).
+
+The demo registers three apps: `iam-sync`, `iam`, and `esm`. `esm` is multitenant and asks for the
+optional claims `acct` and `upn`. It has no redirect URIs or secrets, so it accepts any of them.
+Customer X and Partner P require consent, and the demo grants `esm` none.
 
 Admin consent: `…/entra/{tid|organizations}/v2.0/adminconsent?client_id=…&redirect_uri=…&state=…`.
 
@@ -230,6 +239,76 @@ marked. `"ignoreLoginHint": true` turns the shortcut off. `domain_hint=` narrows
 `organizations` or `common` picker by tenant domain. `prompt=none` issues the code when the hint
 resolves and otherwise redirects with `error=interaction_required` (AADSTS50058). The mock keeps
 no session, so a resolvable hint stands in for one.
+
+### Optional claims and guests
+
+An app gets the `acct` and `upn` claims only when its registration asks for them, as in Entra.
+`optionalClaims` has the shape of the Entra app manifest. A user with a `homeTid` is a guest:
+
+```json
+{
+  "tenants": [
+    { "tid": "11111111-1111-1111-1111-111111111111", "name": "Corp", "domains": ["corp.example"] }
+  ],
+  "apps": [
+    { "clientId": "my-app",
+      "optionalClaims": { "idToken": [{ "name": "acct" }, { "name": "upn" }] } }
+  ],
+  "users": [
+    { "username": "jane", "tid": "11111111-1111-1111-1111-111111111111", "email": "jane@corp.example" },
+    { "username": "riley", "tid": "11111111-1111-1111-1111-111111111111",
+      "homeTid": "33333333-3333-3333-3333-333333333333", "email": "riley@partner.example" }
+  ]
+}
+```
+
+| ID token claim | Member | Guest | Emitted when |
+|---|---|---|---|
+| `acct` | `0` | `1` | The app lists `acct` |
+| `upn` | `jane@corp.example` | `riley_partner.example#EXT#@corp.example` | The app lists `upn`, and `profile` was requested |
+| `idp` | absent | `…/entra/33333333-3333-3333-3333-333333333333/v2.0` | Always for a guest |
+
+If the setting is missing, the claim is absent and the sign-in still succeeds. An app that needs
+`acct` must treat a missing `acct` as a configuration error, not as a member. To compare the
+cases on the demo config:
+
+```bash
+BASE=https://oidc.dev.test
+claims() {   # claims <username> <clientId>
+  curl -s -X POST "$BASE/entra/_entra/mint-token" -d tid=11111111-1111-1111-1111-111111111111 \
+    -d "username=$1" -d "clientId=$2" | jq -r .id_token \
+    | jq -Rc 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson
+              | with_entries(select(.key | IN("acct", "upn", "idp")))'
+}
+claims jane esm          # {"acct":0,"upn":"jane@corp.demo.local"}
+claims guest esm         # acct 1, the #EXT# upn, and idp
+claims guest other-app   # idp only: other-app has no optional claims
+```
+
+The mock supports `acct` and `upn` in ID tokens. The config loader refuses any other optional
+claim, with a reason. `email` and `xms_edov` need no setting here, but real Entra emits `xms_edov`
+only for an app that asks for it, so the mock cannot show that this setting is missing. The
+[reference](docs/entra/05-app-registrations-design.md#3-optional-claims) lists every rule and the
+differences from Microsoft's documentation.
+
+### Check the issuer of the signing key
+
+Each key in `/entra/{tid|organizations|common}/discovery/v2.0/keys` has an `issuer`, the template
+`…/entra/{tenantid}/v2.0` with a literal `{tenantid}`. Microsoft requires a relying party that
+uses the multi-tenant metadata to check it
+([access tokens](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens#validate-the-signing-key-issuer)):
+
+1. Find the key that the token's `kid` names.
+2. Replace `{tenantid}` in the key's `issuer` with the token's `tid`.
+3. Reject the token unless the result equals its `iss`.
+
+```bash
+curl -s "$BASE/entra/organizations/discovery/v2.0/keys" | jq -c '.keys[] | {kid, issuer}'
+# {"kid":"entra-1","issuer":"https://oidc.dev.test/entra/{tenantid}/v2.0"}
+```
+
+The `issuer` has the scheme and host of the request, like `iss`. Fetch the keys and the token on
+the same origin.
 
 ### Graph account API
 
@@ -283,7 +362,7 @@ Query options:
 `$orderby`, `$search`, `$count`, and anything outside the subset get
 `400 Request_UnsupportedQuery`. The server never ignores an option it does not support.
 
-Users carry `department`, `companyName`, `employeeId`, and
+Users carry `department`, `companyName`, `employeeId`, `userType` (`Member` or `Guest`), and
 `onPremisesExtensionAttributes.extensionAttribute1-3`. Graph returns them only through `$select`,
 as v1.0 does. A declared group with a `membershipRule`, such as
 `(user.extensionAttribute1 -eq "DEPT001")`, is a dynamic group. Its members are recomputed on
@@ -319,9 +398,9 @@ stay permissive. Details and divergences are in
 
 ### Not emulated
 
-Real Conditional Access, Microsoft's UI and exact error wording, refresh-token redemption,
-implicit and hybrid flows, Graph writes, OData beyond the subset above, nested groups
-(`transitiveMemberOf` equals `memberOf`), device code flow, and Graph beyond
+Real Conditional Access, Microsoft's UI and exact error wording, refresh-token redemption, implicit
+and hybrid flows, optional claims other than `acct` and `upn`, Graph writes, OData beyond the subset
+above, nested groups (`transitiveMemberOf` equals `memberOf`), device code flow, and Graph beyond
 accounts and groups.
 
 ## User directory
@@ -378,6 +457,7 @@ seed scripts, not in the IdP.
 
 - **ams** (E14 OIDC SSO)
 - **iam** (Entra mode)
+- **esm** (Entra mode, multitenant, client ID `esm`)
 - **ai-docs** (DocHub + Gitea OIDC auth source)
 - **flow-spec** (token verification middleware)
 - **signflow** (dev OIDC via `dev.sh`)

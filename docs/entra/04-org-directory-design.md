@@ -50,7 +50,9 @@ The demo tenant uses `-eq` rules and a `Direct Reports for` rule. It does not us
 
 User `department`, `companyName`, `employeeId`, and `onPremisesExtensionAttributes` are
 `$select`-only, as in Graph v1.0. `onPremisesExtensionAttributes` is an object with the three
-supported keys, `null` when unset. The default `/me` and `/users` bodies leave them out. `$filter`
+supported keys, `null` when unset. So is `userType`
+([`02-graph-design.md` §5.2](02-graph-design.md#52-shapes)). The default `/me` and `/users` bodies
+leave them out. `$filter`
 can still use them (§5).
 
 Every group carries `groupTypes`, `membershipRule`, and `membershipRuleProcessingState` in its
@@ -169,6 +171,9 @@ a named claim of the ID token issued to that `clientId`.
   `extensionAttribute1` to `3`. The `user.` prefix is required and is case-insensitive.
 - A claim name cannot repeat within an app and cannot be a claim Entra mode emits itself (`groups`,
   `roles`, `oid`, `appid`, and others). The reserved-name check is case-sensitive.
+- `acct` and `upn` can be mapped, because the mock emits them only for an app that lists them in
+  `optionalClaims`. The same name in both places of one app is refused
+  ([`05-app-registrations-design.md` §3](05-app-registrations-design.md#3-optional-claims)).
 - An empty attribute is left out, not emitted as `""`.
 
 Mapped claims do not go into the access token. Its audience is Graph, and a claims-mapping policy
@@ -179,8 +184,8 @@ not invent one. Read it from `/me/manager` or `$expand=manager`.
 
 ## 8. Admin UI
 
-- The user drawer edits `department`, `companyName`, `employeeId`, `extensionAttribute1` to `3`, and
-  `emailVerified`. It lists the user's current dynamic groups, and the users table counts them,
+- The user drawer edits `department`, `companyName`, `employeeId`, `extensionAttribute1` to `3`,
+  `emailVerified`, and `homeTid`. It lists the user's current dynamic groups, and the users table counts them,
   marked "(dynamic)".
 - The tenant drawer has a "Groups (JSON)" editor for declared group metadata, including
   `membershipRule` and `oid`. In the admin snapshot, a group's `oid` is its effective object ID and

@@ -26,10 +26,12 @@ Emulated:
 - App registrations that opt in to redirect-URI and client-secret enforcement
   ([`05-app-registrations-design.md`](05-app-registrations-design.md)). An unregistered
   `client_id` and secret still work everywhere.
+- The optional claims `acct` and `upn`, per app registration, and guest users (§4.4).
 
-Not emulated: real Conditional Access, Microsoft's UI and exact error wording, refresh-token
-redemption, implicit and hybrid flows, `form_post` and `fragment` response modes, tenant lookup
-by domain name in the path, SAML, and WS-Fed.
+Not emulated: real Conditional Access, Microsoft's UI and exact error wording, optional claims other
+than `acct` and `upn`, optional claims in access tokens, refresh-token redemption, implicit and
+hybrid flows, `form_post` and `fragment` response modes, tenant lookup by domain name in the path,
+SAML, and WS-Fed.
 
 ## 2. Architecture
 
@@ -43,6 +45,7 @@ by domain name in the path, SAML, and WS-Fed.
 | `uuid.go` | UUIDv5 for derived user and group object IDs |
 | `keys.go` | `KeySet`: shared RS256 keys, rotation, signing, JWKS |
 | `claims.go` | Issuer, pairwise `sub`, ID and access token claims, groups and overage |
+| `optionalclaims.go` | `apps[].optionalClaims`: types, validation, and the `acct` and `upn` values |
 | `consent.go` | Consent store, seeded from config, in memory |
 | `handler.go` | `Handler`, `RoutePattern`, `Handle` (dispatch), discovery, logout |
 | `authorize.go` | Account picker, sign-in submit, selection hints, passkey step, code store |
@@ -62,7 +65,7 @@ toggle (§6). Entra paths get the same CORS headers as navikt paths, and `Handle
 Real Entra signs every tenant's tokens with one key set. The navikt `token.KeyProvider` has one
 key per issuer, so Entra mode keeps its own `KeySet`: RS256 keys with `kid` `entra-1`,
 `entra-2`, and so on. The newest key signs. `Rotate` adds a key and keeps at most one previous key
-published. `KeySet` uses `token.GenerateSigningKey`, `token.SignJWT`, and `token.PublicJWKSOf`, the
+published. `KeySet` uses `token.GenerateSigningKey`, `token.SignJWT`, and `token.PublicJWK`, the
 same code the navikt keys use.
 
 ## 3. Endpoints
@@ -75,7 +78,7 @@ to lowercase), `organizations`, or `common`.
 | Method | Path | Behavior |
 |---|---|---|
 | GET | `/{t}/v2.0/.well-known/openid-configuration` | Discovery (§3.1) |
-| GET | `/{t}/discovery/v2.0/keys` | Shared JWKS with all published keys |
+| GET | `/{t}/discovery/v2.0/keys` | Shared JWKS with all published keys, each with its `issuer` (§3.6) |
 | GET | `/{t}/oauth2/v2.0/authorize` | Account picker, or a code at once for a resolvable `login_hint` (§3.2) |
 | POST | `/{t}/oauth2/v2.0/authorize` | Sign-in submit (form `tid`, `username`), then 302 with `code` or `error` |
 | POST | `/{t}/oauth2/v2.0/token` | Token endpoint (§3.3) |
@@ -101,13 +104,14 @@ document quotes messages in their source case.
 | `authorization_endpoint`, `token_endpoint`, `end_session_endpoint`, `jwks_uri` | under `/{base}/{tid}/…` | under `/{base}/{organizations or common}/…` |
 
 The document also carries `response_types_supported`
-`["code","id_token","code id_token","id_token token"]` and `response_modes_supported`
-`["query","fragment","form_post"]`, copied from Entra although only `code` and `query` work.
-It also has `subject_types_supported` `["pairwise"]`, `id_token_signing_alg_values_supported`
-`["RS256"]`, `scopes_supported`, `token_endpoint_auth_methods_supported`, `claims_supported`,
-`request_uri_parameter_supported` `false`, `tenant_region_scope` `"NA"`, and
-`cloud_instance_name` `"microsoftonline.com"`. While Graph and `graph.userinfo` are on, which is
-the default, it advertises `userinfo_endpoint` `{origin}/{base}/graph/oidc/userinfo`.
+`["code","id_token","code id_token","id_token token"]` and `response_modes_supported` `["query","fragment","form_post"]`, copied from Entra
+although only `code` and `query` work. `claims_supported` includes `acct`, `upn`, and `idp`, which
+not every token has. It also has `subject_types_supported`
+`["pairwise"]`, `id_token_signing_alg_values_supported` `["RS256"]`, `scopes_supported`,
+`token_endpoint_auth_methods_supported`, `request_uri_parameter_supported` `false`,
+`tenant_region_scope` `"NA"`, and `cloud_instance_name` `"microsoftonline.com"`. While Graph and
+`graph.userinfo` are on, which is the default, it advertises `userinfo_endpoint`
+`{origin}/{base}/graph/oidc/userinfo`.
 
 ### 3.2 Authorize
 
@@ -198,6 +202,21 @@ user gets 400 "AADSTS50034". A user with `accountEnabled: false` or `error: inva
 400 `invalid_grant` "AADSTS50057", as at the token endpoint. The MCP tool `entra_mint_token`
 calls the same code.
 
+### 3.6 Keys
+
+Each key in a keys document has an `issuer`: `{origin}/{base}/{tenantid}/v2.0`, with a literal
+`{tenantid}`. `{origin}` is the request's, as in `iss`, so the two agree when the relying party
+reads the keys and gets the token on the same origin. A relying party replaces `{tenantid}` with the
+token's `tid` and compares the result with `iss`. Microsoft describes the check in [access
+tokens](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens#validate-the-signing-key-issuer).
+The navikt `/{issuer}/jwks` documents have no `issuer`, as in 6.0.2.
+
+The mock uses the template on tenant paths too. Real Entra uses it on `organizations` and `common`,
+where `common` also has keys with the issuer of the personal-account tenant. On
+`login.microsoftonline.com/{tid}/discovery/v2.0/keys` it returned the tenant's own issuer for every
+key (observed on one tenant, 2026-12-22). A relying party that compares a key `issuer` without
+`{tenantid}` as it is accepts both forms.
+
 ## 4. Tokens
 
 ### 4.1 ID token claims
@@ -212,7 +231,7 @@ calls the same code.
 | `sub` | Pairwise: base64url(SHA-256(`client_id` + ":" + `oid`)), 43 characters. Stable per client, different across clients. |
 | `ver` | `"2.0"` |
 | `name` | User `name`, default the username |
-| `preferred_username` | User `upn`, else `email`, else `username@{first tenant domain}`, else the username |
+| `preferred_username` | User `upn`, else `email`, else `username@{first tenant domain}`, else the username. For a guest, `email`, else the UPN (§4.4). |
 | `nonce` | When sent to authorize |
 | `email` | Only when the user has an email and the scope contains `email` |
 | `xms_edov` | Only when the user sets `emailVerified` |
@@ -220,6 +239,8 @@ calls the same code.
 | `given_name`, `family_name`, `roles`, `wids` | Only when the user sets `givenName`, `surname`, `roles`, or `wids` |
 | `groups` | See §4.2 |
 | `uti` | A random 22-character string |
+| `acct`, `upn` | Only for an app that lists them in `optionalClaims`. `upn` also needs the `profile` scope. See [`05-app-registrations-design.md` §3](05-app-registrations-design.md#3-optional-claims). |
+| `idp` | Only for a guest: the home tenant's issuer, `{origin}/{base}/{homeTid}/v2.0` (§4.4) |
 | Mapped claims | From `apps[].claims` ([`04-org-directory-design.md` §7](04-org-directory-design.md#7-org-data-in-tokens-claims-mapping)) |
 
 Header: `{"kid":"entra-N","typ":"JWT","alg":"RS256"}`.
@@ -243,11 +264,40 @@ rule matches, without duplicates or blanks.
 
 ### 4.3 Access token
 
-The access token has the ID token claims except `nonce` and the mapped claims. `aud` is
+The access token has the ID token claims except `nonce`, `idp`, and the mapped and optional claims.
+`aud` is
 `00000003-0000-0000-c000-000000000000` (Microsoft Graph), and `azp` and `appid` are both the
 `client_id`. `scp` lists the requested scopes with resource prefixes stripped
 (`https://graph.microsoft.com/User.Read` becomes `User.Read`) and without `offline_access`. The
 emulated Graph and `userinfo` accept only tokens that carry `appid`, so they reject ID tokens.
+
+### 4.4 Guests
+
+A user with a `homeTid` is a guest (B2B) account of `tid`. The one field holds both facts, so a user
+cannot be a guest without a home tenant. `homeTid` is a GUID other than `tid`. It need not be a
+configured tenant, because a real guest can come from any directory, and deleting its home tenant
+leaves the guest in place.
+
+- `iss`, `tid`, and `oid` are those of the tenant that invited the guest, as for a member.
+- `idp` is present. Microsoft's [ID token claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference)
+  says that it equals `iss` "unless the user account isn't in the same tenant as the issuer -
+  guests, for instance", and that `iss` applies when it is absent. The mock leaves it out for
+  members. It uses the home tenant's v2.0 issuer, so a relying party can compare `idp` with `iss`.
+  Microsoft describes the value only as "usually an STS URI".
+- `acct` is `1` for an app that asks for it.
+- The UPN without a configured `upn` is `local_home#EXT#@{first tenant domain}`, from the `email`
+  (`riley@partner.example` gives `riley_partner.example#EXT#@corp.example`), else from the username.
+  A configured guest `upn` keeps the upper-case `#EXT#`. The rest is lowercased.
+- `preferred_username` is the `email` when there is one, because the guest signs in with the home
+  address. Microsoft does not document its value for guests (Unverified).
+- Graph's `userType` is `Guest`.
+
+Two differences from real Entra:
+
+- The `organizations` and `common` pickers list guests, and the token is for the inviting tenant.
+  Microsoft's [optional claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference)
+  says that a guest sign-in needs the tenant in the request. Test guests on the tenant path.
+- `email` needs the `email` scope. Entra includes it by default for a guest.
 
 ## 5. Configuration
 
@@ -280,7 +330,9 @@ startup.
 }
 ```
 
-The `graph` block, `apps`, `tenants[].groups`, and the Graph and org user fields (`upn`,
+`user.homeTid` makes the user a guest (§4.4). `apps[]` is described in
+[`05-app-registrations-design.md`](05-app-registrations-design.md#1-model). The `graph` block,
+`tenants[].groups`, and the Graph and org user fields (`upn`,
 `accountEnabled`, `givenName`, `manager`, `department`, and others) are described in
 [`02-graph-design.md` §4](02-graph-design.md#4-configuration) and
 [`04-org-directory-design.md` §2](04-org-directory-design.md#2-config). `entra-demo.json` uses
@@ -295,6 +347,7 @@ most of them.
 - Each user has a `username` that is unique in its tenant, and a configured `tid`.
 - `error` is `interaction_required`, `access_denied`, or `invalid_grant`. `mfa` is empty or
   `passkey`.
+- A user `homeTid` is a GUID other than the user's `tid`.
 - A user `oid` is a GUID. No two users in a tenant share an `oid`, whether configured or derived.
 - A declared group has a name that is unique in its tenant. A group `oid` is a GUID, and no two
   declared groups in a tenant share one.
@@ -302,6 +355,8 @@ most of them.
   group in `groups`.
 - A `manager` exists in the same tenant and is not the user.
 - Each `wids` entry is a GUID. Each app has a `clientId` and, when set, a configured `tid`.
+- `optionalClaims` holds only what the mock emits
+  ([`05-app-registrations-design.md` §3](05-app-registrations-design.md#3-optional-claims)).
 
 ## 6. Runtime changes and the off switch
 

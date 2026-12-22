@@ -30,7 +30,7 @@ from the user fixture.
 
 Three choices differ from both. Graph is scoped to the token's tenant, because a Corp token must
 not list Customer X. `userinfo` returns OIDC claims, not the Graph `/me` shape, because real Entra
-has both and they differ. There is no app registry, because mock-oidc accepts any client.
+has both and they differ. An app registration is optional, because mock-oidc accepts any client.
 
 ## 3. Architecture
 
@@ -107,7 +107,8 @@ it. `appOnly` is the one feature that is off by default (§8).
 | `graph.clockSkew` | 60 seconds | Leeway on `exp` and `nbf`. An explicit `0` means none. A negative value is rejected. |
 | `tenant.groups[]` | none | Group metadata: `name`, `description`, `mailNickname`, `mail`, `securityEnabled` (default `true`), `mailEnabled`, `oid`, and `membershipRule`. A configured `oid` must be a GUID, unique in the tenant, and is used in Graph and in `object_id` group claims alike. Group names that users list but nobody declares are created automatically. |
 | `user.givenName`, `surname` | none | `given_name` and `family_name` claims, and Graph fields |
-| `user.upn` | `email`, else `username@{first tenant domain}`, else the username | Graph `userPrincipalName`, and `preferred_username` in tokens and `userinfo` ([`00-design.md` §4.1](00-design.md#41-id-token-claims)) |
+| `user.upn` | `email`, else `username@{first tenant domain}`, else the username. For a guest, `local_home#EXT#@{first tenant domain}`. | Graph `userPrincipalName`, the optional `upn` claim, and `preferred_username` in tokens and `userinfo` ([`00-design.md` §4.1](00-design.md#41-id-token-claims)). A guest with an `email` has that as `preferred_username`. |
+| `user.homeTid` | none | Makes the user a guest: Graph `userType` is `Guest` instead of `Member`, and tokens change as in [`00-design.md` §4.4](00-design.md#44-guests) |
 | `user.accountEnabled` | `true` | `false` shows in Graph, makes `userinfo` and Graph calls with that user's token answer 401, and fails the token endpoint with AADSTS50057. `error: "invalid_grant"` has the same effect. |
 | `user.jobTitle`, `officeLocation`, `businessPhones`, `mobilePhone`, `preferredLanguage` | none | Graph profile fields |
 | `user.roles` | none | `roles` claim in the ID and access tokens |
@@ -197,6 +198,8 @@ through the message.
                              "client-request-id": "<uuid>" } } }
 ```
 
+- `userType` is `Member` or `Guest`. It is `$select`-only and filterable, as in Graph v1.0
+  (`$select=userPrincipalName,userType&$filter=userType eq 'Guest'`).
 - A missing single value is `null`, and a missing `businessPhones` is `[]`. Graph emits the key,
   and SDK deserializers rely on it.
 - `memberOf`, `directReports`, and `members` collections use the `directoryObjects` context
@@ -213,7 +216,7 @@ through the message.
 ### 5.3 UserInfo
 
 `GET` or `POST /{base}/{graph.basePath}/oidc/userinfo` returns OIDC claims, not the Graph shape:
-`sub` (the token's pairwise `sub`), `oid`, `tid`, `name`, `preferred_username` (the UPN when set),
+`sub` (the token's pairwise `sub`), `oid`, `tid`, `name`, `preferred_username` (as in the ID token),
 and `given_name`, `family_name`, and `email` when set. Responses carry `Cache-Control: no-store`.
 An app-only token gets `403 insufficient_scope`. Any token that fails §5.1, including an ID token,
 gets `401 invalid_token` with `WWW-Authenticate` and the description "The access token is
@@ -226,7 +229,7 @@ invalid or expired." Discovery advertises the endpoint as `userinfo_endpoint` wh
 |---|---|
 | `$top` | Default `defaultPageSize`, clamped to `[1, maxPageSize]`. An invalid value uses the default. |
 | `$skiptoken` | A non-negative integer offset. An invalid value is `0`. `@odata.nextLink` keeps every other parameter and appears only while rows remain. Collections are ordered by `id`. |
-| `$select` | A comma list of known properties. `id` is always included. The server checks the list before filtering and paging, so an unknown property gets `400 Request_UnsupportedQuery` "Could not find a property named …" even on an empty page. Without `$select`, the `$select`-only org properties are left out, as in Graph. |
+| `$select` | A comma list of known properties. `id` is always included. The server checks the list before filtering and paging, so an unknown property gets `400 Request_UnsupportedQuery` "Could not find a property named …" even on an empty page. Without `$select`, the `$select`-only properties (`userType` and the org properties) are left out, as in Graph. |
 | `$filter` | Collections only. A subset of `eq`, `ne`, `in`, `startsWith`, `any`, `and`, `or`, and `not`, nested at most 32 levels; see [`04-org-directory-design.md` §5](04-org-directory-design.md#5-filter-collections-only) |
 | `$expand` | `manager` only, on `/me`, `/users/{id}`, and `/users`; see [`04-org-directory-design.md` §6](04-org-directory-design.md#6-expandmanager) |
 | `$orderby`, `$search`, `$count`, `$apply`, `$format` | `400 Request_UnsupportedQuery` "The query option '…' is not supported by this emulator." |

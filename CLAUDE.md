@@ -9,14 +9,15 @@ Opt-in Microsoft Entra ID emulation, needed by the IAM project (`../iam`, ADR-00
 Entra test tenant exists. Read the reference doc before changing an area. The plans
 (`docs/entra/01-plan.md`, `03-graph-plan.md`) are complete and kept as history.
 
-1. Sign-in and tokens: [`docs/entra/00-design.md`](docs/entra/00-design.md)
+1. Sign-in, tokens, and guest users (`homeTid`, §4.4):
+   [`docs/entra/00-design.md`](docs/entra/00-design.md)
 2. Account Graph API, `userinfo`, selection hints, app-only tokens:
    [`docs/entra/02-graph-design.md`](docs/entra/02-graph-design.md)
 3. Org directory: `department` and `extensionAttribute1-3`, dynamic groups (`rule.go`), `$filter`
    (`filter.go`), `$expand=manager`, `apps[].claims` mapping:
    [`docs/entra/04-org-directory-design.md`](docs/entra/04-org-directory-design.md)
 4. App registrations and the Entra admin center page: opt-in redirect-URI and client-secret
-   enforcement, `/admin/portal/`:
+   enforcement, optional claims (`apps[].optionalClaims`, §3), `/admin/portal/`:
    [`docs/entra/05-app-registrations-design.md`](docs/entra/05-app-registrations-design.md)
 
 The Graph surface (`internal/entra/graph.go`, `odata.go`, `verify.go`, `directory.go`) is on
@@ -58,6 +59,9 @@ passes). Keep both when adding admin routes.
 - The router matches by **path suffix** (`internal/routing`); new path families must be mounted as a
   front route with a `*` pattern, not as suffix routes.
 - Error JSON bodies are lowercased by `routing.ErrorResponse` (upstream behavior).
+- **Refuse config that the mock does not act on.** An unsupported optional claim, source, or
+  extension attribute is a load error with a reason. An ignored setting hides a real
+  misconfiguration.
 - No new module dependencies.
 - CI gates: `gofmt -l .` empty (excluding `docs/`), `go vet ./...`, `go build ./...`, `go test ./...`;
   also run `go test -race ./...` before finishing.
