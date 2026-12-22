@@ -1,6 +1,7 @@
 package adminui
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -366,6 +367,51 @@ func TestAPIDirectory(t *testing.T) {
 	rtNil := newRouter(nil, nil, nil)
 	if resp := do(t, rtNil, http.MethodGet, "/admin/api/directory", ""); resp.StatusCode != 404 {
 		t.Errorf("directory without store: status %d, want 404", resp.StatusCode)
+	}
+}
+
+func TestAPIDirectoryOptionalClaims(t *testing.T) {
+	dir, err := directory.LoadFile("../../demo-users.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := newRouter(nil, dir, nil)
+	list := func() map[string]map[string]any {
+		t.Helper()
+		var users []map[string]any
+		if err := json.Unmarshal([]byte(body(t, do(t, rt, http.MethodGet, "/admin/api/directory", ""))), &users); err != nil {
+			t.Fatal(err)
+		}
+		byName := map[string]map[string]any{}
+		for _, u := range users {
+			byName[u["username"].(string)] = u
+		}
+		return byName
+	}
+	expect := func(username string, verified, department any) {
+		t.Helper()
+		u := list()[username]
+		if u == nil || u["emailVerified"] != verified || u["department"] != department {
+			t.Errorf("%s = %v, want emailVerified %v and department %v", username, u, verified, department)
+		}
+	}
+
+	expect("dealer-ca001", true, "CA001")
+	expect("dealer-unverified", false, "CA001")
+	expect("andy", nil, nil)
+
+	for _, step := range []struct {
+		body                 string
+		verified, department any
+	}{
+		{`{"username":"d","emailVerified":true,"department":" TX002 "}`, true, "TX002"},
+		{`{"username":"d","emailVerified":false}`, false, nil},
+		{`{"username":"d","emailVerified":null,"department":""}`, nil, nil},
+	} {
+		if resp := do(t, rt, http.MethodPost, "/admin/api/directory/users", step.body); resp.StatusCode != 200 {
+			t.Fatalf("upsert %s: status %d", step.body, resp.StatusCode)
+		}
+		expect("d", step.verified, step.department)
 	}
 }
 

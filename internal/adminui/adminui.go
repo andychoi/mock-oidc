@@ -363,12 +363,19 @@ func settingsObj(st AdminSettings) jsonx.Obj {
 func directoryArr(dir *directory.Directory) jsonx.Arr {
 	arr := jsonx.Arr{}
 	for _, u := range dir.List() {
-		arr = append(arr, jsonx.Obj{
+		obj := jsonx.Obj{
 			{Name: "username", V: u.Username},
 			{Name: "name", V: u.Name},
 			{Name: "email", V: u.Email},
 			{Name: "groups", V: u.Groups},
-		})
+		}
+		if u.EmailVerified != nil {
+			obj = append(obj, jsonx.Field{Name: "emailVerified", V: *u.EmailVerified})
+		}
+		if u.Department != "" {
+			obj = append(obj, jsonx.Field{Name: "department", V: u.Department})
+		}
+		arr = append(arr, obj)
 	}
 	return arr
 }

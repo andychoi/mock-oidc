@@ -15,5 +15,10 @@
 
   {"username": "ams-admin",    "name": "AMS Admin",    "email": "admin@acme.test",    "groups": ["acme-admins"]},
   {"username": "ams-engineer", "name": "AMS Engineer", "email": "engineer@acme.test", "groups": ["acme-employees"]},
-  {"username": "ams-customer", "name": "AMS Customer", "email": "customer@acme.test", "groups": []}
+  {"username": "ams-customer", "name": "AMS Customer", "email": "customer@acme.test", "groups": []},
+
+  {"username": "dealer-ca001",      "name": "Iris Ellison", "email": "lrk1@dealer-lrk.example",  "groups": [], "emailVerified": true,  "department": "CA001"},
+  {"username": "dealer-il001",      "name": "Pablo Moon",   "email": "hrx1@dealer-hrx.example",  "groups": [], "emailVerified": true,  "department": "IL001"},
+  {"username": "dealer-hq",         "name": "Avery Abbott", "email": "hq1@headquarters.example", "groups": [], "emailVerified": true},
+  {"username": "dealer-unverified", "name": "Iris Ellison", "email": "lrk1@dealer-lrk.example",  "groups": [], "emailVerified": false, "department": "CA001"}
 ]

@@ -48,6 +48,8 @@ input{width:100%;padding:.5rem;border:1px solid #ccc;border-radius:4px;font-size
 <script>
 // Unified user directory — one identity per person, same as production Azure AD.
 // Tokens carry ONLY standard claims: name, email, preferred_username, groups, tid.
+// Exception: a user with emailVerified or department in the directory also gets email_verified or
+// department. For a dealer, department holds the dealer code.
 // RBAC = standard `groups` claim with app-prefixed names; each app maps its own prefix:
 //   dochub-*    → DocHub roles        (e.g. dochub-admin → admin, dochub-user → user)
 //   gitea-*     → Gitea teams         (e.g. gitea-maintainers → maintainers team)
@@ -60,7 +62,12 @@ input{width:100%;padding:.5rem;border:1px solid #ccc;border-radius:4px;font-size
 // USER_DIRECTORY_PATH). Any username is still accepted manually.
 var TID='mock-tenant-id';
 var M={};
-function claims(u){return {name:u.name||u.username,email:u.email||'',preferred_username:u.email||u.username,groups:u.groups||[],tid:TID};}
+function claims(u){
+  var c={name:u.name||u.username,email:u.email||'',preferred_username:u.email||u.username,groups:u.groups||[],tid:TID};
+  if(typeof u.emailVerified==='boolean')c.email_verified=u.emailVerified;
+  if(u.department)c.department=u.department;
+  return c;
+}
 function borderClass(groups){
   if(!groups||!groups.length)return 'gs';
   for(var i=0;i<groups.length;i++){if(/(^|-)admins?$/.test(groups[i]))return 'a';}
@@ -81,7 +88,7 @@ function draw(users){
     b.type='button';b.className='b '+borderClass(u.groups);
     var n=document.createElement('div');n.className='n';n.textContent=u.username;
     var r=document.createElement('div');r.className='r';
-    r.textContent=(u.groups&&u.groups.length?u.groups.join(', '):'guest')+(u.name?' — '+u.name:'');
+    r.textContent=(u.groups&&u.groups.length?u.groups.join(', '):u.department||'guest')+(u.name?' — '+u.name:'');
     b.appendChild(n);b.appendChild(r);
     b.addEventListener('click',function(ev){
       var un=ev.currentTarget.getAttribute('data-un');

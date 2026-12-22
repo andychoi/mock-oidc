@@ -299,7 +299,7 @@ func TestMCPParityWithAdminAPI(t *testing.T) {
 	user := map[string]any{"username": "kim", "tid": corpTID, "name": "Kim", "groups": []string{"Ops"},
 		"accountEnabled": false, "onPremisesExtensionAttributes": map[string]any{"extensionAttribute1": "D1"}}
 	tenant := map[string]any{"name": "Corp Renamed", "domains": []string{"corp.test"}, "groups": []map[string]any{{"name": "Ops"}}}
-	dirUser := map[string]any{"username": "ann", "email": "ann@x.test"}
+	dirUser := map[string]any{"username": "ann", "email": "ann@x.test", "emailVerified": true, "department": "CA001"}
 
 	for _, step := range []struct {
 		method, path, tool string

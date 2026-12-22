@@ -14,12 +14,15 @@ import (
 	"sync"
 )
 
-// User is one directory entry (the demo-users.json shape).
+// User is one directory entry (the demo-users.json shape). The login page
+// sends email_verified and department only for a user that sets them.
 type User struct {
-	Username string   `json:"username"`
-	Name     string   `json:"name"`
-	Email    string   `json:"email"`
-	Groups   []string `json:"groups"`
+	Username      string   `json:"username"`
+	Name          string   `json:"name"`
+	Email         string   `json:"email"`
+	Groups        []string `json:"groups"`
+	EmailVerified *bool    `json:"emailVerified"`
+	Department    string   `json:"department"`
 }
 
 // Directory is an in-memory, mutex-guarded user list with a seed for Reset.
@@ -82,6 +85,7 @@ func (d *Directory) Upsert(u User) error {
 		return fmt.Errorf("username is required")
 	}
 	u.Groups = compact(u.Groups)
+	u.Department = strings.TrimSpace(u.Department)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for i := range d.users {

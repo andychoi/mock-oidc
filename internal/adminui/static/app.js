@@ -781,13 +781,15 @@
     const wrap = add(view, el('div', 'table-wrap'));
     const table = add(wrap, el('table'));
     const hr = add(add(table, el('thead')), el('tr'));
-    for (const h of ['Username', 'Name', 'Email', 'Groups', '']) add(hr, el('th', null, h));
+    for (const h of ['Username', 'Name', 'Email', 'Email verified', 'Department', 'Groups', '']) add(hr, el('th', null, h));
     const tbody = add(table, el('tbody'));
     for (const u of directory) {
       const tr = add(tbody, el('tr'));
       add(tr, el('td', 'mono', u.username));
       add(tr, el('td', null, u.name));
       add(tr, el('td', null, u.email || '—'));
+      add(tr, el('td', null, u.emailVerified != null ? String(u.emailVerified) : '—'));
+      add(tr, el('td', 'mono', u.department || '—'));
       add(tr, el('td', null, (u.groups || []).join(', ') || '—'));
       const act = add(tr, el('td'));
       act.style.textAlign = 'right';
@@ -813,8 +815,13 @@
       { name: 'username', label: 'Username', type: 'text', value: u && u.username, disabled: !isNew, wide: true },
       { name: 'name', label: 'Name', type: 'text', value: u && u.name },
       { name: 'email', label: 'Email', type: 'text', value: u && u.email },
-      { name: 'groups', label: 'Groups', type: 'csv', value: u && u.groups, placeholder: 'dochub-user, gitea-maintainers', wide: true }
+      { name: 'groups', label: 'Groups', type: 'csv', value: u && u.groups, placeholder: 'dochub-user, gitea-maintainers', wide: true },
+      { name: 'emailVerified', label: 'Email verified (email_verified)', type: 'select',
+        value: u && u.emailVerified != null ? String(u.emailVerified) : '',
+        options: [{ value: '', label: 'Not in the token' }, { value: 'true', label: 'true' }, { value: 'false', label: 'false' }] },
+      { name: 'department', label: 'Department, or dealer code (department)', type: 'text', value: u && u.department, placeholder: 'CA001' }
     ], isNew ? 'Create user' : 'Save', async (v) => {
+      v.emailVerified = v.emailVerified === '' ? null : v.emailVerified === 'true';
       await api('directory/users', POSTJSON(v));
       toast(isNew ? 'User created' : 'User saved');
       await reload();

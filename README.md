@@ -465,11 +465,36 @@ and groups.
 | ams-admin | AMS Admin | admin@acme.test | acme-admins |
 | ams-engineer | AMS Engineer | engineer@acme.test | acme-employees |
 | ams-customer | AMS Customer | customer@acme.test | none |
+| dealer-ca001 | Iris Ellison | lrk1@dealer-lrk.example | none |
+| dealer-il001 | Pablo Moon | hrx1@dealer-hrx.example | none |
+| dealer-hq | Avery Abbott | hq1@headquarters.example | none |
+| dealer-unverified | Iris Ellison | lrk1@dealer-lrk.example | none |
+
+### Dealer claims
+
+Two optional fields of a directory user add claims to the token. A user without the field gets a token without the claim.
+
+| Field | Claim | Value |
+|---|---|---|
+| `emailVerified` | `email_verified` | `true` or `false` |
+| `department` | `department` | A string. For a dealer it is the dealer code, by convention the state and a number: `CA001` is dealer 001 in California |
+
+The `dealer-*` users stand in for people at a dealer identity provider, such as the one that achat2 reads at the issuer `/partner`:
+
+| Username | `email_verified` | `department` |
+|---|---|---|
+| dealer-ca001 | `true` | `CA001` |
+| dealer-il001 | `true` | `IL001` |
+| dealer-hq | `true` | not sent |
+| dealer-unverified | `false` | `CA001` |
+
+Set the fields in `demo-users.json`, on the **Directory** page of the admin UI, or with `directory_upsert_user`. The login page adds
+the claims, so they work at every issuer except the Entra ones, whose users have their own `department` field.
 
 ### Group naming convention
 
 The login page sends standard OIDC claims only: `name`, `email`, `preferred_username`, `groups`,
-and `tid`. Authorization uses the `groups` claim with app-prefixed names, and each app maps its
+and `tid`. The [dealer claims](#dealer-claims) are the exception. Authorization uses the `groups` claim with app-prefixed names, and each app maps its
 own prefix:
 
 | Prefix | Consumer | Example mapping |
@@ -498,6 +523,7 @@ seed scripts, not in the IdP.
 
 - **ams** (E14 OIDC SSO)
 - **iam** (Entra mode)
+- **achat2** (Entra mode for employees, issuer `/partner` for dealers)
 - **esm** (Entra mode, multitenant, client ID `esm`)
 - **ai-docs** (DocHub + Gitea OIDC auth source)
 - **flow-spec** (token verification middleware)
