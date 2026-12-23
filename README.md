@@ -475,7 +475,7 @@ and groups.
 | dealer-ca001 | Iris Ellison | lrk1@dealer-lrk.example | none |
 | dealer-il001 | Pablo Moon | hrx1@dealer-hrx.example | none |
 | dealer-multi | Leo Novak | tsb1@dealer-tsb.example | none |
-| dealer-hq | Avery Abbott | hq1@headquarters.example | none |
+| dealer-no-code | Avery Abbott | dmc1@demo-company.example | none |
 | dealer-unverified | Iris Ellison | lrk1@dealer-lrk.example | none |
 
 ### Dealer claims
@@ -494,7 +494,7 @@ The `dealer-*` users stand in for people at a dealer identity provider, such as 
 | dealer-ca001 | `true` | `CA001` |
 | dealer-il001 | `true` | `IL001` |
 | dealer-multi | `true` | `CA001,CA002` |
-| dealer-hq | `true` | not sent |
+| dealer-no-code | `true` | not sent |
 | dealer-unverified | `false` | `CA001` |
 
 Set the fields in `demo-users.json`, on the **Directory** page of the admin UI, or with `directory_upsert_user`. The login page adds

@@ -20,6 +20,6 @@
   {"username": "dealer-ca001",      "name": "Iris Ellison", "email": "lrk1@dealer-lrk.example",  "groups": [], "emailVerified": true,  "department": "CA001"},
   {"username": "dealer-il001",      "name": "Pablo Moon",   "email": "hrx1@dealer-hrx.example",  "groups": [], "emailVerified": true,  "department": "IL001"},
   {"username": "dealer-multi",      "name": "Leo Novak",    "email": "tsb1@dealer-tsb.example",  "groups": [], "emailVerified": true,  "department": "CA001,CA002"},
-  {"username": "dealer-hq",         "name": "Avery Abbott", "email": "hq1@headquarters.example", "groups": [], "emailVerified": true},
+  {"username": "dealer-no-code",    "name": "Avery Abbott", "email": "dmc1@demo-company.example", "groups": [], "emailVerified": true},
   {"username": "dealer-unverified", "name": "Iris Ellison", "email": "lrk1@dealer-lrk.example",  "groups": [], "emailVerified": false, "department": "CA001"}
 ]
