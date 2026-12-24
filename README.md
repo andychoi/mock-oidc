@@ -210,8 +210,8 @@ The account picker asks for no password. Demo users cover an injected `interacti
 error (`mfa`), a simulated passkey step (`passkey`, whose `amr` is `["fido", "mfa"]` in the tokens of
 the `mfa-demo` app), a disabled account (`disabled`), group overage (`many`), a manager chain
 (`leo` and `mina` report to `jane`), tenant admins for admin consent (`jane`, `custadmin`,
-`partneradmin`), and a guest (`guest`, a Partner P account in the Corp tenant with a verified
-email).
+`partneradmin`), a guest (`guest`, a Partner P account in the Corp tenant with a verified
+email), and an administrator of achat2 (`nora`, with the app role `achat2.admin`).
 
 The tenant Dealers (`55555555-5555-5555-5555-555555555555`) holds dealer accounts. Their `department` is a dealer code, or several with
 commas: `dealer-ca001` (`CA001`), `dealer-il001` (`IL001`), `dealer-multi` (`CA001,CA002`), `dealer-no-code` (no department), and

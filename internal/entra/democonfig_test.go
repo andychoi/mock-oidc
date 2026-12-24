@@ -75,6 +75,9 @@ func TestEntraDemoConfigParses(t *testing.T) {
 				id["email"], id["xms_edov"], id["department"], tc.verified, tc.department)
 		}
 	}
+	if id, _ := codeFlowTokens(t, h, corp, "nora", "achat2", "openid profile email"); !reflect.DeepEqual(id["roles"], []any{"achat2.admin"}) {
+		t.Errorf("nora: roles %v, want achat2.admin", id["roles"])
+	}
 	// iam shows every claim it asks for on the CEO, and mfa-demo shows the
 	// passkey user's amr, which esm does not ask for.
 	mint := func(tid, username, clientID string) map[string]any {
